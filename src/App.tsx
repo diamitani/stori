@@ -5,17 +5,19 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { LogOut, Plus, Trash2, User } from 'lucide-react';
+import { AgentStudio } from './components/AgentStudio';
 import { AuthModal } from './components/AuthModal';
 import { CastBibleStudio } from './components/CastBibleStudio';
 import { ExportStudio } from './components/ExportStudio';
 import { ManuscriptStudio } from './components/ManuscriptStudio';
 import { MarketingSite } from './components/MarketingSite';
 import { ProductionStudio } from './components/ProductionStudio';
+import { ResourcesHub } from './components/ResourcesHub';
 import { ReviewGateBanner } from './components/ReviewGateBanner';
 import { ScreenplayStudio } from './components/ScreenplayStudio';
 import { StoriLogo } from './components/StoriLogo';
 import { createBlankProject, createSampleProjects } from './data/sampleProjects';
-import { storiApi } from './lib/api';
+import { onSessionRefreshed, refreshSession, storiApi } from './lib/api';
 import type {
   Chapter,
   ProductionPlan,
@@ -26,7 +28,16 @@ import type {
   UserAccount,
 } from './types/stori';
 
-type StudioTab = 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
+type StudioTab = 'agent' | 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
+type Surface = 'marketing' | 'studio' | 'resources';
+
+/** Read the initial screen from the URL so /resources and /resources/<slug> links work. */
+function readRoute(): { surface: Surface; slug: string | null } {
+  if (typeof window === 'undefined') return { surface: 'marketing', slug: null };
+  const m = window.location.pathname.match(/^\/resources(?:\/([a-z0-9-]{1,100}))?\/?$/);
+  if (m) return { surface: 'resources', slug: m[1] || null };
+  return { surface: 'marketing', slug: null };
+}
 
 const STORAGE_KEY = 'stori_studio_projects_v1';
 
@@ -44,7 +55,9 @@ function loadInitialProjects(): StoryProject[] {
 }
 
 export default function App() {
-  const [surface, setSurface] = useState<'marketing' | 'studio'>('marketing');
+  const [surface, setSurfaceState] = useState<Surface>(() => readRoute().surface);
+  const [resourceSlug, setResourceSlug] = useState<string | null>(() => readRoute().slug);
+  const [agentPrompt, setAgentPrompt] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<StudioTab>('manuscript');
   const [projects, setProjects] = useState<StoryProject[]>(() => loadInitialProjects());
   const [activeProjectId, setActiveProjectId] = useState<string>(() => loadInitialProjects()[0].id);
@@ -67,6 +80,48 @@ export default function App() {
 
   function notify(msg: string) {
     setToast(msg);
+  }
+
+  // Keep the address bar in step with the screen so resource pages are shareable.
+  function setSurface(next: Surface, slug: string | null = null) {
+    setSurfaceState(next);
+    setResourceSlug(next === 'resources' ? slug : null);
+    const path = next === 'resources' ? `/resources${slug ? `/${slug}` : ''}` : '/';
+    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+  }
+
+  useEffect(() => {
+    const onPop = () => {
+      const r = readRoute();
+      setSurfaceState(r.surface);
+      setResourceSlug(r.slug);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Restore the session from the secure refresh cookie, and keep the token fresh.
+  useEffect(() => {
+    onSessionRefreshed((session) => {
+      if (session?.token) {
+        setUser(session.user);
+        setAuthToken(session.token);
+      } else {
+        setUser(null);
+        setAuthToken(null);
+      }
+    });
+    refreshSession().then((session) => {
+      if (session?.token) void mergeSyncedProjects(session.token);
+    });
+    return () => onSessionRefreshed(() => {});
+  }, []);
+
+  function openShowrunner(prompt?: string) {
+    if (prompt) setAgentPrompt(prompt);
+    setActiveTab('agent');
+    setSurface('studio');
+    window.scrollTo({ top: 0 });
   }
 
   useEffect(() => {
@@ -186,7 +241,10 @@ export default function App() {
     setAuthToken(token);
     setAuthModalMode(null);
     notify(`Welcome, ${loggedInUser.name}. Your studio is ready.`);
+    await mergeSyncedProjects(token);
+  }
 
+  async function mergeSyncedProjects(token: string) {
     try {
       const synced = await storiApi.listSyncedProjects(token);
       if (synced.projects.length > 0) {
@@ -204,6 +262,7 @@ export default function App() {
   }
 
   function handleSignOut() {
+    storiApi.signOut(authToken).catch(() => {});
     setUser(null);
     setAuthToken(null);
     notify('You have signed out.');
@@ -355,6 +414,19 @@ export default function App() {
           onEnterStudio={handleEnterStudio}
           onOpenSampleProject={handleOpenSampleProject}
           onOpenAuth={(mode) => setAuthModalMode(mode)}
+          onOpenResources={() => {
+            setSurface('resources');
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      ) : surface === 'resources' ? (
+        <ResourcesHub
+          slug={resourceSlug}
+          isSignedIn={Boolean(user)}
+          onSelect={(slug) => setSurface('resources', slug)}
+          onHome={() => setSurface('marketing')}
+          onEnterStudio={handleEnterStudio}
+          onAskShowrunner={openShowrunner}
         />
       ) : (
         <div className="min-h-screen bg-[#FAF8F4] text-[#181715]">
@@ -373,6 +445,7 @@ export default function App() {
               <nav className="flex items-center gap-6 overflow-x-auto text-sm font-medium text-[#5C5852]">
                 {(
                   [
+                    ['agent', 'Showrunner'],
                     ['manuscript', 'Manuscript'],
                     ['screenplay', 'Screenplay'],
                     ['cast-bible', 'Cast & Bible'],
@@ -544,6 +617,21 @@ export default function App() {
                   onApprove={handleApproveDraft}
                   onRevise={handleReviseDraft}
                   onDismiss={() => setPendingApproval(null)}
+                />
+              )}
+
+              {activeTab === 'agent' && (
+                <AgentStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  isSignedIn={Boolean(user)}
+                  initialPrompt={agentPrompt}
+                  onConsumeInitialPrompt={() => setAgentPrompt(null)}
+                  onChangeProject={updateActiveProject}
+                  onStageApproval={setPendingApproval}
+                  onOpenResource={(slug) => setSurface('resources', slug)}
+                  onRequireAccount={() => setAuthModalMode('signup')}
+                  onNotify={notify}
                 />
               )}
 

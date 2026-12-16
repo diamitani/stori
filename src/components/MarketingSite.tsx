@@ -10,6 +10,7 @@ interface MarketingSiteProps {
   onEnterStudio: (initialFormat?: ProjectFormat, starterIdea?: string) => void;
   onOpenSampleProject: (projectId: string, tab?: 'manuscript' | 'screenplay' | 'production') => void;
   onOpenAuth: (mode: 'signin' | 'signup') => void;
+  onOpenResources: () => void;
 }
 
 type FormatPreviewKey = 'manuscript' | 'screenplay' | 'production' | 'series-bible';
@@ -129,6 +130,7 @@ export function MarketingSite({
   onEnterStudio,
   onOpenSampleProject,
   onOpenAuth,
+  onOpenResources,
 }: MarketingSiteProps) {
   const [heroIdea, setHeroIdea] = useState('');
   const [heroFormat, setHeroFormat] = useState<ProjectFormat>('manuscript');
@@ -231,6 +233,16 @@ export function MarketingSite({
               className="shrink-0 whitespace-nowrap transition-colors hover:text-[#181715]"
             >
               FAQ
+            </a>
+            <a
+              href="/resources"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenResources();
+              }}
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#181715]"
+            >
+              Resources
             </a>
           </nav>
 
@@ -1022,6 +1034,16 @@ export function MarketingSite({
             </a>
             <a href="#faq" className="hover:text-[#181715]">
               FAQ
+            </a>
+            <a
+              href="/resources"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenResources();
+              }}
+              className="hover:text-[#181715]"
+            >
+              Resources
             </a>
             <button
               type="button"

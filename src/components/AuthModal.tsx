@@ -25,18 +25,41 @@ export function AuthModal({ initialMode, onClose, onSuccess }: AuthModalProps) {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(CREATIVE_ROLES[0]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  async function handleForgotPassword() {
+    setError(null);
+    setNotice(null);
+    if (!email) {
+      setError('Enter your email address above, then click "Forgot password?" again.');
+      return;
+    }
+    try {
+      const res = await storiApi.requestPasswordReset(email);
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send reset email.');
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
     try {
       const result =
         mode === 'signup'
           ? await storiApi.signUp({ name, email, password, role })
           : await storiApi.signIn({ email, password });
-      onSuccess(result.user, result.token);
+      if (result.token) {
+        onSuccess(result.user, result.token);
+      } else if (result.needsEmailConfirmation) {
+        setMode('signin');
+        setPassword('');
+        setNotice(`Almost there — we sent a confirmation link to ${email}. Click it, then sign in here.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete request.');
     } finally {
@@ -135,10 +158,11 @@ export function AuthModal({ initialMode, onClose, onSuccess }: AuthModalProps) {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={mode === 'signup' ? 8 : 1}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
               className="mt-1.5 w-full rounded-lg border border-[#E5E0D5] bg-white px-3.5 py-2.5 text-sm text-[#181715] placeholder:text-[#9A9389] focus:border-[#1E3A5F] focus:outline-none"
             />
           </div>
@@ -157,6 +181,22 @@ export function AuthModal({ initialMode, onClose, onSuccess }: AuthModalProps) {
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {mode === 'signin' && (
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              className="-mt-2 text-xs font-medium text-[#1E3A5F] hover:underline"
+            >
+              Forgot password?
+            </button>
+          )}
+
+          {notice && (
+            <div className="rounded-lg border border-[#1E6B45]/30 bg-[#1E6B45]/5 px-3.5 py-2.5 text-sm text-[#1E6B45]">
+              {notice}
             </div>
           )}
 
