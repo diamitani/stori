@@ -207,4 +207,19 @@ export const storiApi = {
       body: JSON.stringify({ email }),
     });
   },
+
+  submitContact(payload: {
+    name: string;
+    email: string;
+    projectType: string;
+    message: string;
+  }) {
+    return requestJson<{ ok: boolean; referenceId: string; message: string }>(
+      '/api/marketing/contact',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
 };

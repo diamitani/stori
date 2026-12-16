@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { storiApi } from '../lib/api';
 import type { UserAccount } from '../types/stori';
+import { StoriLogo } from './StoriLogo';
 
 interface AuthModalProps {
   initialMode: 'signin' | 'signup';
@@ -53,10 +54,10 @@ export function AuthModal({ initialMode, onClose, onSuccess }: AuthModalProps) {
       <div className="w-full max-w-md rounded-xl border border-[#E5E0D5] bg-[#FAF8F4] p-8 shadow-xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-[#5C5852]">Stori Account</p>
+            <StoriLogo size="sm" />
             <h2
               id="auth-modal-title"
-              className="mt-1 font-editorial text-2xl font-semibold tracking-tight text-[#181715]"
+              className="mt-3 font-editorial text-2xl font-semibold tracking-tight text-[#181715]"
             >
               {mode === 'signup' ? 'Create your writing studio' : 'Welcome back to your desk'}
             </h2>

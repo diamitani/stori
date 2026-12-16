@@ -13,6 +13,7 @@ import { MarketingSite } from './components/MarketingSite';
 import { ProductionStudio } from './components/ProductionStudio';
 import { ReviewGateBanner } from './components/ReviewGateBanner';
 import { ScreenplayStudio } from './components/ScreenplayStudio';
+import { StoriLogo } from './components/StoriLogo';
 import { createBlankProject, createSampleProjects } from './data/sampleProjects';
 import { storiApi } from './lib/api';
 import type {
@@ -97,10 +98,17 @@ export default function App() {
     };
   }, [activeProject, authToken]);
 
-  function handleEnterStudio(initialFormat?: ProjectFormat, starterIdea?: string) {
+  async function handleEnterStudio(initialFormat?: ProjectFormat, starterIdea?: string) {
+    const tabMap: Record<ProjectFormat, StudioTab> = {
+      manuscript: 'manuscript',
+      screenplay: 'screenplay',
+      production: 'production',
+      'series-bible': 'cast-bible',
+    };
+
     if (starterIdea) {
       const created = createBlankProject({
-        title: 'New Story Draft',
+        title: 'Shaping Your Story...',
         premise: starterIdea,
         genre: 'Literary Mystery & Prestige Drama',
         tone: 'Atmospheric & Character-Driven',
@@ -109,16 +117,66 @@ export default function App() {
       });
       setProjects((prev) => [created, ...prev]);
       setActiveProjectId(created.id);
-      setActiveTab('manuscript');
-    } else if (initialFormat) {
-      const map: Record<ProjectFormat, StudioTab> = {
-        manuscript: 'manuscript',
-        screenplay: 'screenplay',
-        production: 'production',
-        'series-bible': 'cast-bible',
-      };
-      setActiveTab(map[initialFormat]);
+      setActiveTab(tabMap[initialFormat || 'manuscript']);
+      setSurface('studio');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      notify('Building your logline and three-act outline...');
+
+      try {
+        const arch = await storiApi.generateArchitecture(
+          {
+            premise: created.premise,
+            genre: created.genre,
+            tone: created.tone,
+            primaryFormat: created.primaryFormat,
+          },
+          authToken
+        );
+        setProjects((prev) =>
+          prev.map((p) =>
+            p.id === created.id
+              ? {
+                  ...p,
+                  title: arch.title || 'Untitled Story',
+                  logline: arch.logline,
+                  synopsis: arch.synopsis,
+                  themes: arch.themes || [],
+                  outline: arch.outline || [],
+                  updatedAt: new Date().toISOString(),
+                }
+              : p
+          )
+        );
+        notify(`"${arch.title}" outline is ready.`);
+      } catch (err) {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === created.id ? { ...p, title: 'New Story Draft' } : p))
+        );
+        notify(err instanceof Error ? err.message : 'Story created — click Refresh Outline to generate.');
+      }
+      return;
     }
+
+    if (initialFormat) {
+      setActiveTab(tabMap[initialFormat]);
+    }
+    setSurface('studio');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleOpenSampleProject(
+    projectId: string,
+    tab: 'manuscript' | 'screenplay' | 'production' = 'manuscript'
+  ) {
+    const existing = projects.find((p) => p.id === projectId);
+    if (!existing) {
+      const sample = createSampleProjects().find((p) => p.id === projectId);
+      if (sample) {
+        setProjects((prev) => [sample, ...prev]);
+      }
+    }
+    setActiveProjectId(projectId);
+    setActiveTab(tab);
     setSurface('studio');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -295,6 +353,7 @@ export default function App() {
         <MarketingSite
           user={user}
           onEnterStudio={handleEnterStudio}
+          onOpenSampleProject={handleOpenSampleProject}
           onOpenAuth={(mode) => setAuthModalMode(mode)}
         />
       ) : (
@@ -305,9 +364,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSurface('marketing')}
-                className="shrink-0 whitespace-nowrap font-editorial text-2xl font-semibold tracking-tight text-[#181715]"
+                aria-label="Return to Stori home"
+                className="shrink-0 whitespace-nowrap"
               >
-                Stori
+                <StoriLogo size="md" />
               </button>
 
               <nav className="flex items-center gap-6 overflow-x-auto text-sm font-medium text-[#5C5852]">

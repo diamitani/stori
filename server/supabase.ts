@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type { StoryProject } from '../src/types/stori.ts';
 
 interface SupabaseConfig {
@@ -5,7 +6,18 @@ interface SupabaseConfig {
   serviceRoleKey: string;
 }
 
+export interface StudioInquiry {
+  id: string;
+  name: string;
+  email: string;
+  projectType: string;
+  message: string;
+  createdAt: string;
+}
+
 const memoryProjectsByUser = new Map<string, Map<string, StoryProject>>();
+const memorySubscribers = new Set<string>();
+const memoryInquiries: StudioInquiry[] = [];
 
 function getSupabaseConfig(): SupabaseConfig | null {
   const url = process.env.SUPABASE_URL?.trim();
@@ -121,4 +133,71 @@ export async function deleteUserProject(userId: string, projectId: string): Prom
       // Ignore upstream errors after local removal.
     }
   }
+}
+
+export async function saveNewsletterSubscriber(email: string): Promise<{ alreadySubscribed: boolean }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const alreadySubscribed = memorySubscribers.has(cleanEmail);
+  memorySubscribers.add(cleanEmail);
+
+  const cfg = getSupabaseConfig();
+  if (cfg) {
+    try {
+      await supabaseFetch(cfg, 'stori_subscribers?on_conflict=email', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates' },
+        body: JSON.stringify({
+          id: `sub_${crypto.randomUUID().slice(0, 10)}`,
+          email: cleanEmail,
+          created_at: new Date().toISOString(),
+        }),
+      });
+    } catch {
+      // Local memory mirror already recorded subscriber.
+    }
+  }
+
+  return { alreadySubscribed };
+}
+
+export async function saveStudioInquiry(params: {
+  name: string;
+  email: string;
+  projectType: string;
+  message: string;
+}): Promise<StudioInquiry> {
+  const inquiry: StudioInquiry = {
+    id: `INQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    name: params.name.trim().slice(0, 80),
+    email: params.email.trim().toLowerCase().slice(0, 120),
+    projectType: params.projectType.trim().slice(0, 60),
+    message: params.message.trim().slice(0, 1500),
+    createdAt: new Date().toISOString(),
+  };
+
+  memoryInquiries.unshift(inquiry);
+  if (memoryInquiries.length > 100) {
+    memoryInquiries.pop();
+  }
+
+  const cfg = getSupabaseConfig();
+  if (cfg) {
+    try {
+      await supabaseFetch(cfg, 'stori_inquiries', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: inquiry.id,
+          name: inquiry.name,
+          email: inquiry.email,
+          project_type: inquiry.projectType,
+          message: inquiry.message,
+          created_at: inquiry.createdAt,
+        }),
+      });
+    } catch {
+      // Local store already recorded inquiry.
+    }
+  }
+
+  return inquiry;
 }

@@ -20,12 +20,29 @@ create table if not exists public.stori_projects (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.stori_subscribers (
+  id text primary key,
+  email text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.stori_inquiries (
+  id text primary key,
+  name text not null,
+  email text not null,
+  project_type text not null,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists idx_stori_projects_user_id on public.stori_projects(user_id);
 
 alter table public.stori_users enable row level security;
 alter table public.stori_projects enable row level security;
+alter table public.stori_subscribers enable row level security;
+alter table public.stori_inquiries enable row level security;
 
--- Service-role server routes manage authenticated user sessions and project sync.
+-- Service-role server routes manage authenticated user sessions, projects, and inquiries.
 create policy "Service role full access on stori_users"
   on public.stori_users
   for all
@@ -34,6 +51,18 @@ create policy "Service role full access on stori_users"
 
 create policy "Service role full access on stori_projects"
   on public.stori_projects
+  for all
+  using (auth.role() = 'service_role')
+  with check (auth.role() = 'service_role');
+
+create policy "Service role full access on stori_subscribers"
+  on public.stori_subscribers
+  for all
+  using (auth.role() = 'service_role')
+  with check (auth.role() = 'service_role');
+
+create policy "Service role full access on stori_inquiries"
+  on public.stori_inquiries
   for all
   using (auth.role() = 'service_role')
   with check (auth.role() = 'service_role');

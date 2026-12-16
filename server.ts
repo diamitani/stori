@@ -26,6 +26,8 @@ import {
   deleteUserProject,
   isSupabaseConfigured,
   listUserProjects,
+  saveNewsletterSubscriber,
+  saveStudioInquiry,
   upsertUserProject,
 } from './server/supabase.ts';
 import type { StoryProject, UserAccount } from './src/types/stori.ts';
@@ -378,14 +380,55 @@ async function startServer() {
     }
   });
 
-  // --- Marketing Lead / Early Access Form ---
-  app.post('/api/marketing/newsletter', (req: Request, res: Response) => {
+  // --- Marketing Lead / Early Access & Consultation Forms ---
+  app.post('/api/marketing/newsletter', async (req: Request, res: Response) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
     }
-    res.json({ ok: true, message: 'You are on the Stori editorial dispatch list.' });
+    try {
+      const { alreadySubscribed } = await saveNewsletterSubscriber(email);
+      res.json({
+        ok: true,
+        message: alreadySubscribed
+          ? 'You are already subscribed to the Stori Editorial Dispatch.'
+          : 'You are on the Stori Editorial Dispatch list.',
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to save subscription right now.' });
+    }
+  });
+
+  app.post('/api/marketing/contact', async (req: Request, res: Response) => {
+    const name = String(req.body?.name || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const projectType = String(req.body?.projectType || 'Novel or Book').trim();
+    const message = String(req.body?.message || '').trim();
+
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Please enter your name.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (message.length < 10) {
+      res.status(400).json({ error: 'Tell us a little bit about your project (at least 10 characters).' });
+      return;
+    }
+
+    try {
+      const inquiry = await saveStudioInquiry({ name, email, projectType, message });
+      res.status(201).json({
+        ok: true,
+        referenceId: inquiry.id,
+        message: `Thank you, ${inquiry.name}. Your studio inquiry (${inquiry.id}) has been received.`,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to submit your inquiry right now.' });
+    }
   });
 
   // --- Vite Dev Middleware / Production Static Serving ---
