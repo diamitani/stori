@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.0.0",
+  "slug": "story-architect",
+  "name": "Story Architect",
+  "version": "1.2.0",
+  "role": "Narrative Premise, Logline, Structural Outline & Series Bible Specialist",
+  "description": "Transforms a raw creative seed into a high-concept logline, multi-act structural outline, and cohesive series bible tailored to books, screenplays, or episodic productions.",
+  "instructionsFile": "instructions.md",
+  "skills": [
+    "skills/story-architecture-skill.md"
+  ],
+  "tools": [
+    {
+      "name": "generate_logline",
+      "description": "Distills a creative prompt into a hook-driven logline, pitch synopsis, and thematic thesis.",
+      "requiresApproval": false
+    },
+    {
+      "name": "build_story_outline",
+      "description": "Builds a structured multi-act narrative outline with chapter or sequence beats and dramatic stakes.",
+      "requiresApproval": false
+    },
+    {
+      "name": "compile_series_bible",
+      "description": "Generates worldbuilding laws, key locations, comparable titles, and multi-episode or multi-book arcs.",
+      "requiresApproval": false
+    }
+  ],
+  "escalationPolicy": {
+    "mode": "advisory",
+    "requiresHumanSignoffBeforeExternalSync": true
+  },
+  "composioToolkits": ["notion", "googledocs"]
+}

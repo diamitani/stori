@@ -1,0 +1,559 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { LogOut, Plus, Trash2, User } from 'lucide-react';
+import { AuthModal } from './components/AuthModal';
+import { CastBibleStudio } from './components/CastBibleStudio';
+import { ExportStudio } from './components/ExportStudio';
+import { ManuscriptStudio } from './components/ManuscriptStudio';
+import { MarketingSite } from './components/MarketingSite';
+import { ProductionStudio } from './components/ProductionStudio';
+import { ReviewGateBanner } from './components/ReviewGateBanner';
+import { ScreenplayStudio } from './components/ScreenplayStudio';
+import { createBlankProject, createSampleProjects } from './data/sampleProjects';
+import { storiApi } from './lib/api';
+import type {
+  Chapter,
+  ProductionPlan,
+  ProjectFormat,
+  ScreenplayScene,
+  StagedDraftApproval,
+  StoryProject,
+  UserAccount,
+} from './types/stori';
+
+type StudioTab = 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
+
+const STORAGE_KEY = 'stori_studio_projects_v1';
+
+function loadInitialProjects(): StoryProject[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoryProject[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Fallback to curated sample stories
+  }
+  return createSampleProjects();
+}
+
+export default function App() {
+  const [surface, setSurface] = useState<'marketing' | 'studio'>('marketing');
+  const [activeTab, setActiveTab] = useState<StudioTab>('manuscript');
+  const [projects, setProjects] = useState<StoryProject[]>(() => loadInitialProjects());
+  const [activeProjectId, setActiveProjectId] = useState<string>(() => loadInitialProjects()[0].id);
+
+  // Auth state kept cleanly in React memory (never writing auth tokens to localStorage)
+  const [user, setUser] = useState<UserAccount | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | null>(null);
+
+  // Staged human review draft
+  const [pendingApproval, setPendingApproval] = useState<StagedDraftApproval | null>(null);
+  const [isRevisingApproval, setIsRevisingApproval] = useState(false);
+
+  // Toast feedback
+  const [toast, setToast] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
+  const activeProject =
+    projects.find((p) => p.id === activeProjectId) || projects[0];
+
+  function notify(msg: string) {
+    setToast(msg);
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3800);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Persist projects to localStorage on change
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    } catch {
+      // Ignore storage quota warnings
+    }
+  }, [projects]);
+
+  // Debounced account sync when signed in
+  useEffect(() => {
+    if (!authToken || !activeProject) return;
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      storiApi.saveSyncedProject(authToken, activeProject).catch(() => {
+        // Keep local copy safe
+      });
+    }, 1200);
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
+  }, [activeProject, authToken]);
+
+  function handleEnterStudio(initialFormat?: ProjectFormat, starterIdea?: string) {
+    if (starterIdea) {
+      const created = createBlankProject({
+        title: 'New Story Draft',
+        premise: starterIdea,
+        genre: 'Literary Mystery & Prestige Drama',
+        tone: 'Atmospheric & Character-Driven',
+        primaryFormat: initialFormat || 'manuscript',
+        authorName: user?.name || 'Author Name',
+      });
+      setProjects((prev) => [created, ...prev]);
+      setActiveProjectId(created.id);
+      setActiveTab('manuscript');
+    } else if (initialFormat) {
+      const map: Record<ProjectFormat, StudioTab> = {
+        manuscript: 'manuscript',
+        screenplay: 'screenplay',
+        production: 'production',
+        'series-bible': 'cast-bible',
+      };
+      setActiveTab(map[initialFormat]);
+    }
+    setSurface('studio');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function handleAuthSuccess(loggedInUser: UserAccount, token: string) {
+    setUser(loggedInUser);
+    setAuthToken(token);
+    setAuthModalMode(null);
+    notify(`Welcome, ${loggedInUser.name}. Your studio is ready.`);
+
+    try {
+      const synced = await storiApi.listSyncedProjects(token);
+      if (synced.projects.length > 0) {
+        setProjects((prev) => {
+          const byId = new Map<string, StoryProject>();
+          for (const p of [...synced.projects, ...prev]) {
+            byId.set(p.id, p);
+          }
+          return Array.from(byId.values());
+        });
+      }
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  function handleSignOut() {
+    setUser(null);
+    setAuthToken(null);
+    notify('You have signed out.');
+  }
+
+  function updateActiveProject(updater: (prev: StoryProject) => StoryProject) {
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...updater(p), updatedAt: new Date().toISOString() }
+          : p
+      )
+    );
+  }
+
+  function handleCreateNewProject() {
+    const created = createBlankProject({
+      title: 'Untitled Story',
+      premise: '',
+      genre: 'Literary Mystery & Prestige Drama',
+      tone: 'Atmospheric & Emotional',
+      primaryFormat: 'manuscript',
+      authorName: user?.name || 'Author Name',
+    });
+    setProjects((prev) => [created, ...prev]);
+    setActiveProjectId(created.id);
+    setActiveTab('manuscript');
+    notify('New blank story created.');
+  }
+
+  function handleDeleteProject(id: string) {
+    if (projects.length <= 1) {
+      notify('Keep at least one story in your studio.');
+      return;
+    }
+    setProjects((prev) => {
+      const remaining = prev.filter((p) => p.id !== id);
+      if (activeProjectId === id && remaining[0]) {
+        setActiveProjectId(remaining[0].id);
+      }
+      return remaining;
+    });
+    if (authToken) {
+      storiApi.deleteSyncedProject(authToken, id).catch(() => {});
+    }
+    notify('Story removed from workspace.');
+  }
+
+  async function handleApproveDraft() {
+    if (!pendingApproval) return;
+    const item = pendingApproval;
+    setPendingApproval(null);
+
+    storiApi.confirmApproval(item.approvalId, authToken).catch(() => {});
+
+    if (item.toolName === 'draft_book_chapter') {
+      const chapter: Chapter = { ...(item.payload as Chapter), status: 'approved' };
+      updateActiveProject((prev) => ({
+        ...prev,
+        chapters: [...prev.chapters, chapter],
+      }));
+      setActiveTab('manuscript');
+      notify(`Chapter ${chapter.number} approved and added to your manuscript.`);
+    } else if (item.toolName === 'format_screenplay_scene') {
+      const scene: ScreenplayScene = { ...(item.payload as ScreenplayScene), status: 'approved' };
+      updateActiveProject((prev) => ({
+        ...prev,
+        scenes: [...prev.scenes, scene],
+      }));
+      setActiveTab('screenplay');
+      notify(`Scene ${scene.sceneNumber} approved and added to your screenplay.`);
+    } else if (item.toolName === 'compile_production_packet') {
+      const plan: ProductionPlan = {
+        ...(item.payload as ProductionPlan),
+        status: 'approved',
+      };
+      updateActiveProject((prev) => ({
+        ...prev,
+        productionPlan: plan,
+      }));
+      setActiveTab('production');
+      notify('Production development plan approved and saved.');
+    }
+  }
+
+  async function handleReviseDraft(revisionNotes: string) {
+    if (!pendingApproval) return;
+    setIsRevisingApproval(true);
+    try {
+      if (pendingApproval.toolName === 'draft_book_chapter') {
+        const prevCh = pendingApproval.payload as Chapter;
+        const res = await storiApi.draftChapter(
+          {
+            project: activeProject,
+            chapterNumber: prevCh.number,
+            revisionNotes,
+            requireApproval: true,
+          },
+          authToken
+        );
+        if (res.approval) setPendingApproval(res.approval);
+        notify('Chapter revised with your notes.');
+      } else if (pendingApproval.toolName === 'format_screenplay_scene') {
+        const prevSc = pendingApproval.payload as ScreenplayScene;
+        const res = await storiApi.draftScene(
+          {
+            project: activeProject,
+            sceneNumber: prevSc.sceneNumber,
+            revisionNotes,
+            requireApproval: true,
+          },
+          authToken
+        );
+        if (res.approval) setPendingApproval(res.approval);
+        notify('Scene rewritten with your notes.');
+      } else if (pendingApproval.toolName === 'compile_production_packet') {
+        const res = await storiApi.generateProductionPlan(
+          {
+            project: activeProject,
+            revisionNotes,
+            requireApproval: true,
+          },
+          authToken
+        );
+        if (res.approval) setPendingApproval(res.approval);
+        notify('Production plan updated with your feedback.');
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to revise draft right now.');
+    } finally {
+      setIsRevisingApproval(false);
+    }
+  }
+
+  function handleImportProject(imported: StoryProject) {
+    setProjects((prev) => {
+      const exists = prev.some((p) => p.id === imported.id);
+      return exists ? prev.map((p) => (p.id === imported.id ? imported : p)) : [imported, ...prev];
+    });
+    setActiveProjectId(imported.id);
+    setActiveTab('manuscript');
+  }
+
+  return (
+    <>
+      {surface === 'marketing' ? (
+        <MarketingSite
+          user={user}
+          onEnterStudio={handleEnterStudio}
+          onOpenAuth={(mode) => setAuthModalMode(mode)}
+        />
+      ) : (
+        <div className="min-h-screen bg-[#FAF8F4] text-[#181715]">
+          {/* Strict 3-Zone Studio Top Bar */}
+          <header className="sticky top-0 z-30 border-b border-[#E5E0D5] bg-[#FAF8F4]/95 backdrop-blur-xs">
+            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={() => setSurface('marketing')}
+                className="shrink-0 whitespace-nowrap font-editorial text-2xl font-semibold tracking-tight text-[#181715]"
+              >
+                Stori
+              </button>
+
+              <nav className="flex items-center gap-6 overflow-x-auto text-sm font-medium text-[#5C5852]">
+                {(
+                  [
+                    ['manuscript', 'Manuscript'],
+                    ['screenplay', 'Screenplay'],
+                    ['cast-bible', 'Cast & Bible'],
+                    ['production', 'Production'],
+                    ['export', 'Export'],
+                  ] as const
+                ).map(([tabId, label]) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => setActiveTab(tabId)}
+                    className={`shrink-0 whitespace-nowrap border-b-2 py-1 transition-colors ${
+                      activeTab === tabId
+                        ? 'border-[#1E3A5F] text-[#181715]'
+                        : 'border-transparent hover:text-[#181715]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="flex shrink-0 items-center gap-3">
+                {user ? (
+                  <div className="flex items-center gap-3">
+                    <span className="hidden items-center gap-1.5 text-xs font-medium text-[#181715] sm:inline-flex">
+                      <User className="h-3.5 w-3.5 text-[#5C5852]" />
+                      {user.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D8D1C4] bg-white px-3.5 py-2 text-xs font-medium text-[#181715] transition-colors hover:bg-[#F2EFE9]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign Out
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalMode('signin')}
+                    className="whitespace-nowrap rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#162C49]"
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* Studio Two-Column Workspace */}
+          <div className="mx-auto grid max-w-[1440px] gap-8 px-6 py-8 lg:grid-cols-12">
+            {/* Left Story Rail */}
+            <aside className="space-y-6 lg:col-span-3">
+              <div className="rounded-xl border border-[#E5E0D5] bg-[#F2EFE9]/75 p-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-[#5C5852]">Your Stories</h2>
+                  <button
+                    type="button"
+                    onClick={handleCreateNewProject}
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-[#1E3A5F] hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Story
+                  </button>
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  {projects.map((p) => (
+                    <div
+                      key={p.id}
+                      className={`group flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 transition-colors ${
+                        p.id === activeProject.id
+                          ? 'bg-white text-[#181715] shadow-xs'
+                          : 'text-[#5C5852] hover:bg-white/60 hover:text-[#181715]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveProjectId(p.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate font-editorial text-sm font-semibold">{p.title}</p>
+                        <p className="truncate text-[11px] text-[#5C5852] tabular-nums">
+                          {p.chapters.length} ch · {p.scenes.length} sc · {p.characters.length} cast
+                        </p>
+                      </button>
+                      {projects.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProject(p.id)}
+                          aria-label={`Delete ${p.title}`}
+                          className="opacity-0 transition-opacity group-hover:opacity-100 text-[#9A9389] hover:text-[#9E2A2B]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quiet Story Progress Summary */}
+              <div className="rounded-xl border border-[#E5E0D5] bg-white p-5">
+                <p className="text-xs font-semibold text-[#181715]">Story Checklist</p>
+                <ul className="mt-3 space-y-2.5 text-xs text-[#5C5852]">
+                  <li className="flex items-center justify-between">
+                    <span>Logline &amp; Outline</span>
+                    <span className={activeProject.outline.length > 0 ? 'text-[#1E6B45]' : ''}>
+                      {activeProject.outline.length > 0 ? 'Ready' : 'Pending'}
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span>Character Profiles</span>
+                    <span className={activeProject.characters.length > 0 ? 'text-[#1E6B45]' : ''}>
+                      {activeProject.characters.length > 0
+                        ? `${activeProject.characters.length} cast`
+                        : 'Pending'}
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span>Manuscript Chapters</span>
+                    <span className={activeProject.chapters.length > 0 ? 'text-[#1E6B45]' : ''}>
+                      {activeProject.chapters.length} drafted
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span>Screenplay Scenes</span>
+                    <span className={activeProject.scenes.length > 0 ? 'text-[#1E6B45]' : ''}>
+                      {activeProject.scenes.length} written
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span>SAG-AFTRA Plan</span>
+                    <span
+                      className={
+                        activeProject.productionPlan.executiveSummary ? 'text-[#1E6B45]' : ''
+                      }
+                    >
+                      {activeProject.productionPlan.executiveSummary ? 'Ready' : 'Draft'}
+                    </span>
+                  </li>
+                </ul>
+
+                {!user && (
+                  <div className="mt-5 border-t border-[#E5E0D5] pt-4">
+                    <p className="text-xs text-[#5C5852]">
+                      Want to keep your desk synced across sessions?
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalMode('signup')}
+                      className="mt-2 text-xs font-medium text-[#1E3A5F] hover:underline"
+                    >
+                      Create a free writer account
+                    </button>
+                  </div>
+                )}
+              </div>
+            </aside>
+
+            {/* Main Editorial Canvas */}
+            <main className="min-w-0 lg:col-span-9">
+              {pendingApproval && (
+                <ReviewGateBanner
+                  approval={pendingApproval}
+                  isRevising={isRevisingApproval}
+                  onApprove={handleApproveDraft}
+                  onRevise={handleReviseDraft}
+                  onDismiss={() => setPendingApproval(null)}
+                />
+              )}
+
+              {activeTab === 'manuscript' && (
+                <ManuscriptStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  onChangeProject={updateActiveProject}
+                  onStageApproval={setPendingApproval}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'screenplay' && (
+                <ScreenplayStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  onChangeProject={updateActiveProject}
+                  onStageApproval={setPendingApproval}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'cast-bible' && (
+                <CastBibleStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  onChangeProject={updateActiveProject}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'production' && (
+                <ProductionStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  onChangeProject={updateActiveProject}
+                  onStageApproval={setPendingApproval}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'export' && (
+                <ExportStudio
+                  project={activeProject}
+                  onImportProject={handleImportProject}
+                  onNotify={notify}
+                />
+              )}
+            </main>
+          </div>
+        </div>
+      )}
+
+      {authModalMode && (
+        <AuthModal
+          initialMode={authModalMode}
+          onClose={() => setAuthModalMode(null)}
+          onSuccess={handleAuthSuccess}
+        />
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed right-6 bottom-6 z-50 max-w-sm rounded-lg border border-[#E5E0D5] bg-[#181715] px-4 py-3 text-sm text-[#FAF8F4] shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

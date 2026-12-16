@@ -1,0 +1,6 @@
+{
+  "name": "Stori",
+  "description": "Editorial AI story and production studio powered by a ROSTR multi-agent engine with SAG-AFTRA production standards, customizable character profiles, cover art generation, and ePub/PDF exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

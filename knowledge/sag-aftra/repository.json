@@ -1,0 +1,205 @@
+{
+  "version": "2026.1",
+  "source": "SAG-AFTRA TV/Theatrical, Low Budget, New Media & AI Digital Replica Reference Standards",
+  "lastReviewed": "2026-12",
+  "disclaimer": "Reference planning database compiled for creative development and pre-production estimation. Always confirm current signatory rate sheets and riders directly with the SAG-AFTRA Signatories Department prior to principal photography.",
+  "pensionAndHealthRate": 0.22,
+  "agreements": [
+    {
+      "id": "micro-budget",
+      "name": "Micro-Budget Project Agreement",
+      "code": "MICRO",
+      "minBudget": 0,
+      "maxBudget": 20000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 0,
+      "weeklyRate": null,
+      "payTerms": "Fully negotiable (may be deferred or unpaid with written performer consent).",
+      "backgroundCoverage": "Background actors not covered.",
+      "distributionScope": "Film festivals, free-to-consumer new media, educational screenings, and non-commercial exhibitions.",
+      "keyRequirements": [
+        "Total production budget must be $20,000 or less per picture or episode.",
+        "Streamlined online signatory application via SAG-AFTRA Production Center.",
+        "Covers all principal performers; explicit written step-up terms required if later sold commercially."
+      ]
+    },
+    {
+      "id": "short-project",
+      "name": "Short Project Agreement (SPA)",
+      "code": "SPA",
+      "minBudget": 0,
+      "maxBudget": 50000,
+      "maxRuntimeMinutes": 40,
+      "dayRate": 0,
+      "weeklyRate": null,
+      "payTerms": "Negotiable performer rates; deferred compensation allowed subject to step-up upon commercial release.",
+      "backgroundCoverage": "Covers up to 10 background actors per day within applicable background zones.",
+      "distributionScope": "Festivals, free-to-consumer new media, academic screenings, and promotional showcases.",
+      "keyRequirements": [
+        "Total budget of $50,000 or less and maximum running time of 40 minutes.",
+        "Filmed entirely in the United States.",
+        "Standard Exhibit G time reports and Final Cast List still required."
+      ]
+    },
+    {
+      "id": "ultra-low-budget",
+      "name": "Ultra Low Budget Project Agreement (UPA)",
+      "code": "UPA",
+      "minBudget": 20001,
+      "maxBudget": 300000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 257,
+      "weeklyRate": null,
+      "payTerms": "Flat scale day rate ($257/day reference minimum) plus mandatory Pension & Health (~22%). No weekly rate tier.",
+      "backgroundCoverage": "Background actors generally not covered under UPA.",
+      "distributionScope": "Theatrical, festival, and commercial exhibition subject to residual schedules upon secondary market release.",
+      "keyRequirements": [
+        "Total feature budget under $300,000.",
+        "Must be shot entirely within the United States.",
+        "Mandatory P&H contributions (~22%) paid on top of gross performer wages."
+      ]
+    },
+    {
+      "id": "moderate-low-budget",
+      "name": "Moderate Low Budget Project Agreement (MPA)",
+      "code": "MPA",
+      "minBudget": 300001,
+      "maxBudget": 700000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 449,
+      "weeklyRate": 1560,
+      "payTerms": "Approx. 35% of basic theatrical scale ($449/day or $1,560/week reference minimum) plus ~22% P&H.",
+      "backgroundCoverage": "Includes coverage for covered background zones and Taft-Hartley reporting.",
+      "distributionScope": "Full domestic theatrical and commercial distribution with applicable residual obligations.",
+      "keyRequirements": [
+        "Budget between $300,000 and $700,000 (may extend up to $950,000 with Diversity in Casting incentive).",
+        "Standard Taft-Hartley provisions apply for non-union principal hires.",
+        "Mandatory turnaround, meal penalty, and consecutive employment rules apply."
+      ]
+    },
+    {
+      "id": "low-budget-theatrical",
+      "name": "Low Budget Theatrical Agreement (LBA)",
+      "code": "LBA",
+      "minBudget": 700001,
+      "maxBudget": 2000000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 834,
+      "weeklyRate": 2896,
+      "payTerms": "Approx. 65% of basic theatrical scale ($834/day or $2,896/week reference minimum) plus ~22% P&H.",
+      "backgroundCoverage": "Full background zone coverage.",
+      "distributionScope": "Worldwide theatrical, SVOD, broadcast, and ancillary commercial release.",
+      "keyRequirements": [
+        "Budget from $700,000 to $2,000,000 (higher threshold available with Diversity in Casting incentive).",
+        "Requires completion bond or security deposit assessment with SAG-AFTRA.",
+        "Full residuals and financial assurances documentation required prior to start."
+      ]
+    },
+    {
+      "id": "new-media-cat-a",
+      "name": "New Media Agreement — Category A",
+      "code": "NM-A",
+      "minBudget": 50000,
+      "maxBudget": 300000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 257,
+      "weeklyRate": null,
+      "payTerms": "Approx. 20% of basic TV scale (~$257/day reference minimum) plus P&H contributions.",
+      "backgroundCoverage": "Limited background coverage depending on production zone.",
+      "distributionScope": "Original exhibition on digital streaming, web series, or SVOD platforms.",
+      "keyRequirements": [
+        "Budget between $50,000 and $300,000 for original New Media exhibition.",
+        "Requires signatory registration and clear new media exhibition window disclosures."
+      ]
+    },
+    {
+      "id": "new-media-cat-b",
+      "name": "New Media Agreement — Category B",
+      "code": "NM-B",
+      "minBudget": 300001,
+      "maxBudget": 700000,
+      "maxRuntimeMinutes": null,
+      "dayRate": 449,
+      "weeklyRate": 1560,
+      "payTerms": "Approx. 35% of basic TV scale (~$449/day or $1,560/week) plus P&H contributions.",
+      "backgroundCoverage": "Covered background zones apply.",
+      "distributionScope": "Commercial SVOD, AVOD, and streaming series distribution.",
+      "keyRequirements": [
+        "Budget between $300,000 and $700,000 for New Media / streaming premieres.",
+        "Residuals trigger upon reuse beyond initial exhibition window."
+      ]
+    }
+  ],
+  "aiConsentGuidelines": [
+    {
+      "id": "conspicuous-consent",
+      "title": "Informed, Specific & Conspicuous Opt-In",
+      "category": "Consent & Riders",
+      "rule": "Digital replica consent cannot be buried in standard employment terms. It must be presented conspicuously (BOLD AND ALL CAPS) with a separate initial/signature block describing the reasonably specific intended use.",
+      "requiredAction": "Attach a standalone AI / Digital Replica Rider with dedicated checkbox and performer initials."
+    },
+    {
+      "id": "advance-scan-notice",
+      "title": "48-Hour Advance Notice & Articulable Business Reason",
+      "category": "Scanning & Capture",
+      "rule": "Producers must provide at least 48 hours advance notice before body/face scanning or voice capture (or at booking if hired within 48 hours) and state an articulable business reason.",
+      "requiredAction": "Include scan schedule notices on call sheets and booking confirmations."
+    },
+    {
+      "id": "scan-work-time",
+      "title": "Scan Time Counts as Paid Work Time & Principal Rate Mapping",
+      "category": "Compensation",
+      "rule": "Any scanning session counts as paid work time. Using an employment-based digital replica in scenes the performer did not physically shoot requires compensation at the higher of their pro-rata daily rate or day minimum for the estimated work days.",
+      "requiredAction": "Log scan sessions on Exhibit G time sheets and reserve replica usage contingency in cast budget."
+    },
+    {
+      "id": "per-project-scope",
+      "title": "Per-Project Scope & Transfer Accountability",
+      "category": "Rights & Storage",
+      "rule": "Consent is strictly per-project. Reusing a replica in a different picture or transferring digital replica assets to a buyer requires fresh consent and union bargaining; acquiring entities remain bound by original limits.",
+      "requiredAction": "Enforce encrypted asset custody logs and include chain-of-title consent restrictions."
+    },
+    {
+      "id": "synthetic-performers",
+      "title": "Synthetic Performer Union Notification",
+      "category": "Synthetic AI",
+      "rule": "When using a wholly digital Synthetic Performer that does not resemble a recognizable human performer, producers must notify SAG-AFTRA and engage in good-faith bargaining regarding its use.",
+      "requiredAction": "Document any planned synthetic characters in the development packet for early union review."
+    },
+    {
+      "id": "strike-and-minor-guardrails",
+      "title": "No Strike Replacements & Minor Safeguards",
+      "category": "Prohibited Uses",
+      "rule": "Digital replicas may never replace performers during a SAG-AFTRA strike. Digital replicas of minors may never depict nudity or simulated sexual activity (including via digital aging or de-aging).",
+      "requiredAction": "Include explicit compliance attestation in production legal binder."
+    }
+  ],
+  "screenplayStandards": {
+    "font": "12pt Courier / Fixed-Width Monospace",
+    "pageRule": "1 formatted screenplay page equals approximately 1 minute of screen time.",
+    "margins": "Left 1.5 in (for 3-hole brass brad binding), Right 1.0 in, Top 1.0 in, Bottom 1.0 in.",
+    "elements": [
+      "SCENE HEADING (SLUGLINE): All caps — INT. or EXT., LOCATION, TIME OF DAY (e.g., INT. GLASS OBSERVATORY - DAWN).",
+      "ACTION: Present tense, active visual descriptions limited to 3–4 lines per paragraph for readability.",
+      "CHARACTER CUE: All caps, indented ~3.7 in from left edge; add (V.O.) or (O.S.) when applicable.",
+      "PARENTHETICAL: Brief, lowercase direction inside parentheses used sparingly under Character Cue.",
+      "DIALOGUE: Indented ~2.5 in from left, ~2.0 in from right; crisp, character-specific speech.",
+      "TRANSITION: Right-aligned all caps (CUT TO:, SMASH CUT TO:, FADE OUT.) used selectively."
+    ],
+    "lengthBenchmarks": {
+      "shortFilm": "5–40 pages (fits SAG-AFTRA Short Project Agreement)",
+      "halfHourPilot": "28–38 pages",
+      "oneHourPilot": "52–65 pages",
+      "featureFilm": "90–120 pages"
+    }
+  },
+  "signatoryChecklist": [
+    "Preliminary Information Sheet & Signatory Application (submitted 4–6 weeks before principal photography)",
+    "Complete Script, Line-Item Budget & Shooting Schedule submission",
+    "Chain of Title & Corporate Formation Documents (LLC / Corp Articles)",
+    "Performer Employment Contracts with standalone AI / Digital Replica Consent Riders (if applicable)",
+    "Daily Exhibit G Performer Production Time Reports",
+    "Taft-Hartley Reports for any non-union principal hires (within 15 days of first employment)",
+    "Final Cast List & Pension/Health Contribution Remittance"
+  ]
+}

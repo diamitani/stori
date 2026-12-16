@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0.0",
+  "slug": "character-director",
+  "name": "Character & Visual Director",
+  "version": "1.2.0",
+  "role": "Character Psychology, Ensemble Dynamics & Editorial Cover Direction",
+  "description": "Forges psychologically layered character dossiers with voice blueprints, SAG-AFTRA casting tiers, and bespoke editorial cover art compositions.",
+  "instructionsFile": "instructions.md",
+  "skills": [
+    "skills/character-craft-skill.md"
+  ],
+  "tools": [
+    {
+      "name": "forge_character_profiles",
+      "description": "Creates an ensemble of distinct characters with goals, internal flaws, arcs, dialogue cadence, and casting classifications.",
+      "requiresApproval": false
+    },
+    {
+      "name": "design_editorial_cover",
+      "description": "Art-directs an original editorial book or film poster SVG illustration and typographic jacket specification.",
+      "requiresApproval": false
+    }
+  ],
+  "escalationPolicy": {
+    "mode": "advisory",
+    "requiresHumanSignoffBeforeExternalSync": true
+  },
+  "composioToolkits": ["notion", "figma"]
+}

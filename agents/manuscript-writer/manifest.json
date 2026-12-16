@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "slug": "manuscript-writer",
+  "name": "Manuscript & Screenplay Writer",
+  "version": "1.2.0",
+  "role": "Long-Form Prose Chapters & Industry-Standard Screenplay Scene Drafting",
+  "description": "Writes vivid, publication-ready book chapters and properly formatted WGA/studio screenplay scenes while pausing at human approval gates before committing major drafts.",
+  "instructionsFile": "instructions.md",
+  "skills": [
+    "skills/manuscript-and-screenplay-skill.md"
+  ],
+  "tools": [
+    {
+      "name": "draft_book_chapter",
+      "description": "Drafts a full literary chapter grounded in the story outline, active character voices, and continuity from previous chapters.",
+      "requiresApproval": true
+    },
+    {
+      "name": "format_screenplay_scene",
+      "description": "Writes a properly structured screenplay scene with slugline, visual action blocks, character cues, parentheticals, and subtext-rich dialogue.",
+      "requiresApproval": true
+    }
+  ],
+  "escalationPolicy": {
+    "mode": "human_in_the_loop",
+    "gatedTools": ["draft_book_chapter", "format_screenplay_scene"],
+    "requiresHumanSignoffBeforeExternalSync": true
+  },
+  "composioToolkits": ["googledocs", "github"]
+}

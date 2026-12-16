@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "slug": "sag-aftra-producer",
+  "name": "SAG-AFTRA Production Strategist",
+  "version": "1.2.0",
+  "role": "Union Agreement Tiering, AI Digital Replica Compliance & Production Development Plans",
+  "description": "Grounds production plans, cast rate estimates, P&H projections, shooting schedules, and AI Digital Replica consent checklists in the bundled SAG-AFTRA reference repository.",
+  "instructionsFile": "instructions.md",
+  "skills": [
+    "skills/sag-aftra-compliance-skill.md"
+  ],
+  "tools": [
+    {
+      "name": "classify_sag_aftra_tier",
+      "description": "Deterministically maps project budget, format, and runtime to the recommended SAG-AFTRA agreement tier and P&H projections.",
+      "requiresApproval": false
+    },
+    {
+      "name": "compile_production_packet",
+      "description": "Generates a complete executive development plan, cast schedule, budget framework, and SAG-AFTRA AI Digital Replica consent checklist.",
+      "requiresApproval": true
+    }
+  ],
+  "escalationPolicy": {
+    "mode": "human_in_the_loop",
+    "gatedTools": ["compile_production_packet"],
+    "requiresHumanSignoffBeforeExternalSync": true
+  },
+  "composioToolkits": ["slack", "notion", "googledrive"]
+}
