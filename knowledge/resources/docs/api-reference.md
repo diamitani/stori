@@ -26,7 +26,20 @@ Access tokens are short-lived; call `/api/auth/refresh` when you get a `401`.
 | --- | --- |
 | `GET /api/projects` | List your stories |
 | `PUT /api/projects/:id` | `{ project }` — create or update |
-| `DELETE /api/projects/:id` | Delete |
+| `DELETE /api/projects/:id` | Delete (also removes its files, versions and documents) |
+
+## Workspace (signed in)
+| Method & path | Notes |
+| --- | --- |
+| `GET /api/projects/:id/workspace` | Files, versions, documents, recent activity and storage use in one call |
+| `POST /api/projects/:id/assets/upload-url` | `{ fileName, mimeType, sizeBytes, kind }` → `{ ticket, uploadUrl, headers }`. PUT the file bytes to `uploadUrl` with `headers` |
+| `POST /api/projects/:id/assets` | `{ ticket, notes? }`. Confirms the upload after the server checks the real size |
+| `GET /api/assets/:id/download-url` | `{ url }`, a link valid for two minutes |
+| `DELETE /api/assets/:id` | Delete a file |
+| `GET` / `POST /api/projects/:id/versions` | List, or save `{ project, label }` as a version |
+| `POST /api/versions/:id/restore` | `{ current }` → `{ project }`. Your current state is saved first |
+| `GET` / `POST /api/projects/:id/documents` | List, or create `{ title, body, kind, status }` |
+| `PATCH` / `DELETE /api/documents/:id` | Update or delete a document |
 
 ## Showrunner agent
 `POST /api/agent/chat`

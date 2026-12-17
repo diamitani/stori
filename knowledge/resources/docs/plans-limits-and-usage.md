@@ -26,6 +26,15 @@ Stori meters **AI actions** — each request that asks a model to generate somet
 
 Allowances reset at **midnight UTC**. Your remaining actions are shown in the Showrunner panel.
 
+## File storage
+| Plan | Storage | Largest file |
+| --- | --- | --- |
+| Free | 250 MB | 50 MB |
+| Pro | 10 GB | 50 MB |
+| Studio | 100 GB | 50 MB |
+
+Storage covers uploaded files. Projects, version history and documents do not count toward it.
+
 ## When you hit the limit
 Requests return a friendly message with your reset time. Guests are invited to create a free account. Showrunner still answers from the library when it has no specialist actions left.
 

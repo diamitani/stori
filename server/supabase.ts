@@ -93,7 +93,7 @@ export async function upsertUserProject(userId: string, project: StoryProject): 
   const cfg = getSupabaseConfig();
   if (cfg) {
     try {
-      await supabaseFetch(cfg, 'stori_projects?on_conflict=id', {
+      const res = await supabaseFetch(cfg, 'stori_projects?on_conflict=user_id,id', {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates' },
         body: JSON.stringify({
@@ -105,8 +105,12 @@ export async function upsertUserProject(userId: string, project: StoryProject): 
           updated_at: updated.updatedAt,
         }),
       });
-    } catch {
-      // Keep local mirror intact even if external Supabase sync fails transiently.
+      if (!res.ok) throw new Error(`Supabase returned ${res.status}`);
+    } catch (err) {
+      // Tell the caller so the browser keeps its local copy and retries, instead of
+      // believing the story is safely saved when it is not.
+      console.error('[projects] save failed:', err instanceof Error ? err.message : err);
+      throw new Error('Could not save your story to the cloud. Your local copy is safe; we will retry.');
     }
   }
 
