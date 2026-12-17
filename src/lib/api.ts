@@ -1,4 +1,6 @@
 import type {
+  AgentChatMessage,
+  AgentReply,
   Chapter,
   CharacterProfile,
   OutlineBeat,
@@ -9,8 +11,47 @@ import type {
   SeriesBible,
   StagedDraftApproval,
   StoryProject,
+  ResourceDocument,
+  ResourceKind,
+  ResourceSummary,
+  UsageSnapshot,
   UserAccount,
 } from '../types/stori';
+
+export interface AuthResponse {
+  user: UserAccount;
+  token: string | null;
+  expiresAt: number | null;
+  needsEmailConfirmation: boolean;
+}
+
+/**
+ * Session handling: the access token lives in memory only; the refresh token is an
+ * httpOnly cookie the browser sends to /api/auth/refresh. When any request gets a 401,
+ * we refresh once and retry, then tell the app about the new token.
+ */
+let refreshInFlight: Promise<AuthResponse | null> | null = null;
+let sessionListener: ((session: AuthResponse | null) => void) | null = null;
+
+export function onSessionRefreshed(listener: (session: AuthResponse | null) => void) {
+  sessionListener = listener;
+}
+
+export function refreshSession(): Promise<AuthResponse | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' })
+      .then(async (r) => (r.status === 200 ? ((await r.json()) as AuthResponse) : null))
+      .catch(() => null)
+      .then((session) => {
+        sessionListener?.(session);
+        return session;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
 
 async function requestJson<T>(
   url: string,
@@ -24,7 +65,14 @@ async function requestJson<T>(
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const response = await fetch(url, { ...options, headers });
+  let response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+  if (response.status === 401 && token && !url.startsWith('/api/auth/')) {
+    const session = await refreshSession();
+    if (session?.token) {
+      headers.Authorization = `Bearer ${session.token}`;
+      response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+    }
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.error || 'Something went wrong. Please try again.');
@@ -34,17 +82,50 @@ async function requestJson<T>(
 
 export const storiApi = {
   signUp(payload: { name: string; email: string; password: string; role: string }) {
-    return requestJson<{ user: UserAccount; token: string }>('/api/auth/signup', {
+    return requestJson<AuthResponse>('/api/auth/signup', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
   signIn(payload: { email: string; password: string }) {
-    return requestJson<{ user: UserAccount; token: string }>('/api/auth/signin', {
+    return requestJson<AuthResponse>('/api/auth/signin', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  signOut(token?: string | null) {
+    return requestJson<{ ok: boolean }>('/api/auth/signout', { method: 'POST' }, token);
+  },
+
+  requestPasswordReset(email: string) {
+    return requestJson<{ ok: boolean; message: string }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  getUsage(token?: string | null) {
+    return requestJson<UsageSnapshot>('/api/usage', { method: 'GET' }, token);
+  },
+
+  agentChat(payload: { project: StoryProject; messages: AgentChatMessage[] }, token?: string | null) {
+    return requestJson<AgentReply>('/api/agent/chat', { method: 'POST', body: JSON.stringify(payload) }, token);
+  },
+
+  listResources(kind?: ResourceKind) {
+    return requestJson<{ resources: ResourceSummary[] }>(`/api/resources${kind ? `?kind=${kind}` : ''}`);
+  },
+
+  getResource(slug: string) {
+    return requestJson<{ resource: ResourceDocument }>(`/api/resources/${encodeURIComponent(slug)}`);
+  },
+
+  searchResources(q: string) {
+    return requestJson<{
+      hits: { slug: string; title: string; kind: ResourceKind; heading: string; excerpt: string }[];
+    }>(`/api/resources/search?q=${encodeURIComponent(q)}`);
   },
 
   updateProfile(token: string, payload: { name?: string; role?: string }) {

@@ -122,12 +122,87 @@ export interface StoryProject {
   updatedAt: string;
 }
 
+export type PlanTier = 'free' | 'pro' | 'studio';
+
 export interface UserAccount {
   id: string;
   name: string;
   email: string;
   role: string;
+  plan: PlanTier;
   createdAt: string;
+}
+
+export interface UsageSnapshot {
+  plan: PlanTier | 'guest';
+  used: number;
+  limit: number;
+  remaining: number;
+  resetsAt: string;
+}
+
+// ---------------- Resources library ----------------
+
+export type ResourceKind = 'article' | 'template' | 'doc';
+
+export interface ResourceSummary {
+  slug: string;
+  kind: ResourceKind;
+  title: string;
+  summary: string;
+  category: string;
+  tags: string[];
+  readingMinutes: number;
+  updated: string;
+  sources: { label: string; url: string }[];
+}
+
+export interface ResourceDocument extends ResourceSummary {
+  body: string; // markdown
+}
+
+// ---------------- Showrunner agent ----------------
+
+export interface AgentChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AgentStep {
+  tool: string;
+  label: string;
+  input: Record<string, unknown>;
+  ok: boolean;
+  summary: string;
+  durationMs: number;
+}
+
+export interface AgentProposal {
+  id: string;
+  label: string;
+  description: string;
+  patch: Partial<
+    Pick<StoryProject, 'title' | 'logline' | 'synopsis' | 'themes' | 'outline' | 'characters' | 'seriesBible'>
+  >;
+}
+
+export interface AgentDocument {
+  id: string;
+  title: string;
+  markdown: string;
+  templateSlug?: string;
+}
+
+export interface AgentReply {
+  runId: string;
+  reply: string;
+  steps: AgentStep[];
+  citations: { slug: string; title: string; kind: ResourceKind }[];
+  proposals: AgentProposal[];
+  documents: AgentDocument[];
+  approvals: StagedDraftApproval[];
+  usage: UsageSnapshot;
+  model: { provider: string; model: string; inputTokens: number; outputTokens: number };
 }
 
 export interface StagedDraftApproval {
