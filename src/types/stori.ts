@@ -119,7 +119,116 @@ export interface StoryProject {
   seriesBible: SeriesBible;
   productionPlan: ProductionPlan;
   coverArt: CoverArtConfig;
+  /** Manual workflow checklist decisions, keyed by task key (see src/lib/workflow.ts). */
+  workflow?: Record<string, WorkflowTaskState>;
   updatedAt: string;
+}
+
+// ---------------- Guided workflow ----------------
+
+export type WorkflowStatus = 'todo' | 'in_progress' | 'done' | 'skipped';
+
+export interface WorkflowTaskState {
+  status: WorkflowStatus;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface EvaluatedWorkflowTask {
+  key: string;
+  stage: string;
+  title: string;
+  why: string;
+  doneWhen: string;
+  guides: string[];
+  prompt: string;
+  status: WorkflowStatus;
+  /** manual = the writer set it; auto = Stori detected it in the project. */
+  source: 'manual' | 'auto' | 'none';
+  autoDetectable: boolean;
+  notes: string;
+}
+
+export interface WorkflowStageResult {
+  key: string;
+  title: string;
+  tasks: EvaluatedWorkflowTask[];
+  done: number;
+  total: number;
+}
+
+export interface EvaluatedWorkflow {
+  format: ProjectFormat;
+  stages: WorkflowStageResult[];
+  done: number;
+  total: number;
+  percent: number;
+  currentStage: string;
+  next: (EvaluatedWorkflowTask & { stageTitle: string }) | null;
+}
+
+// ---------------- Workspace (files, versions, documents) ----------------
+
+export type AssetKind =
+  | 'manuscript'
+  | 'screenplay'
+  | 'reference'
+  | 'research'
+  | 'contract'
+  | 'image'
+  | 'audio'
+  | 'video'
+  | 'export'
+  | 'other';
+
+export interface WorkspaceAsset {
+  id: string;
+  projectId: string;
+  kind: AssetKind;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  notes: string;
+  createdAt: string;
+}
+
+export interface StorageSnapshot {
+  usedBytes: number;
+  limitBytes: number;
+  maxFileBytes: number;
+}
+
+export type VersionSource = 'autosave' | 'manual' | 'agent' | 'restore' | 'import';
+
+export interface ProjectVersionSummary {
+  id: string;
+  projectId: string;
+  label: string;
+  source: VersionSource;
+  wordCount: number;
+  createdAt: string;
+}
+
+export type DocumentKind = 'template' | 'agent' | 'pitch' | 'legal' | 'note' | 'other';
+
+export interface WorkspaceDocument {
+  id: string;
+  projectId: string;
+  title: string;
+  kind: DocumentKind;
+  templateSlug: string | null;
+  body: string;
+  status: 'draft' | 'final';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityEntry {
+  id: string;
+  projectId: string | null;
+  action: string;
+  detail: Record<string, unknown>;
+  createdAt: string;
 }
 
 export type PlanTier = 'free' | 'pro' | 'studio';
@@ -191,6 +300,8 @@ export interface AgentDocument {
   title: string;
   markdown: string;
   templateSlug?: string;
+  /** Set when the document was saved to the writer's workspace automatically. */
+  savedDocumentId?: string;
 }
 
 export interface AgentReply {

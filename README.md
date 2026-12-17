@@ -13,6 +13,8 @@ Express API (server/app.ts) ──► Supabase ......... accounts, saved project
    │                        ──► Agent37 sandbox .. a private cloud computer per user for manuscript analysis
    │
    ├─ Showrunner agent (server/agent/) plan → use a tool → read the result → repeat (max 6 steps)
+   ├─ Workspace (server/workspace/)   private file storage, version history, saved documents, activity log
+   ├─ Guided workflow (src/lib/workflow.ts) step-by-step path per format, each step linked to its guide
    ├─ Resources library (knowledge/resources/) 24 articles, templates and docs with official sources
    └─ Usage meter (server/usage.ts) daily AI-action limits per plan
 ```
@@ -21,7 +23,9 @@ Express API (server/app.ts) ──► Supabase ......... accounts, saved project
 |---|---|
 | `src/` | The website and studio you see (React + Tailwind) |
 | `server/app.ts` | Every `/api/...` route |
-| `server/agent/` | Showrunner: `showrunner.ts` is the loop, `tools.ts` holds the 13 tools it can use |
+| `server/agent/` | Showrunner: `showrunner.ts` is the loop, `tools.ts` holds the 16 tools it can use |
+| `server/workspace/` | Files, version history, documents and the activity log |
+| `src/lib/workflow.ts` | The guided workflow: steps, what "done" means, which guide to follow |
 | `server/ai/llm.ts` | The one place that calls AI models (Gateway first, Gemini as backup) |
 | `server/auth.ts` | Sign-up and sign-in (Supabase Auth, or a local mode for testing) |
 | `server/sandbox/` | Agent37 sandbox plus the analysis script it runs |
@@ -52,6 +56,6 @@ Open http://localhost:3000. Add keys to `.env` one at a time. `/api/health` show
 
 Full steps are in [`knowledge/resources/docs/deployment-guide.md`](knowledge/resources/docs/deployment-guide.md), which is also shown in the app at `/resources/deployment-guide`. In short:
 
-1. Create a Supabase project and run `supabase/migrations/20261216000000_stori_platform.sql` in its SQL editor.
+1. Create a Supabase project and paste `supabase/schema.sql` into its SQL editor (it is both migrations combined).
 2. Import the repo into Vercel and add the variables from `.env.example`.
 3. Optionally add `AGENT37_API_KEY` so each user gets their own analysis sandbox.

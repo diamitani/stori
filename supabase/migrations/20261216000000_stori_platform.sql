@@ -44,13 +44,16 @@ create trigger stori_on_auth_user_created
 -- ---------------------------------------------------------------------------
 -- Projects (the full StoryProject JSON lives in payload).
 -- ---------------------------------------------------------------------------
+-- Keyed by (user_id, id): project ids are made in the browser (and sample stories
+-- share ids), so two people can never overwrite each other's copy.
 create table if not exists public.stori_projects (
-  id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
+  id text not null check (char_length(id) between 1 and 120),
   title text not null,
   primary_format text not null,
   payload jsonb not null,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
 );
 create index if not exists idx_stori_projects_user_id on public.stori_projects(user_id, updated_at desc);
 

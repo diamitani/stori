@@ -26,7 +26,11 @@ Stori runs with **zero configuration** for local development (in-memory accounts
 
 ## 1. Supabase
 1. Create a project at supabase.com.
-2. Run `supabase/migrations/20261216000000_stori_platform.sql` (Supabase CLI `supabase db push`, or paste into the SQL Editor). It creates profiles (auto-created on sign-up), projects, usage events, agent run logs and marketing tables, with row-level security.
+2. Run both files in `supabase/migrations/`, in order (Supabase CLI `supabase db push`, or paste `supabase/schema.sql` into the SQL Editor):
+   - `20261216000000_stori_platform.sql`: profiles (created automatically on sign-up), projects, usage events, agent run logs and marketing tables.
+   - `20261217000000_stori_workspace.sql`: the private `stori-workspace` storage bucket and its access rules, files, version history, documents and the activity log.
+
+   Every table has row-level security.
 3. In **Authentication → URL Configuration**, set the Site URL to your `APP_URL`.
 4. Decide on **email confirmation** (Authentication → Providers → Email). For production, configure a custom SMTP sender.
 5. Copy the project URL, anon key and service role key into your environment.

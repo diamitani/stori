@@ -17,6 +17,9 @@ Everything you write in Stori — and the AI drafts you approve and edit — bel
 ## Where your projects live
 - **Guests:** in your browser's local storage.
 - **Signed in:** also in Stori's Postgres database (Supabase), in a table protected by row-level security so a user can only ever access their own rows.
+- **Files** go in a private storage bucket. Every file sits in a folder named after your account, and storage rules only let that account read it. Downloads use links that expire after two minutes.
+- **Version history** keeps up to 60 snapshots per project, saved every 30 minutes while you work and before any Showrunner change you apply. Restoring a version saves your current state first.
+- **Activity log:** uploads, deletions, restores and approved AI drafts are recorded with a time, so you have an audit trail of how the work was made.
 
 ## AI providers
 Generation requests go through **Vercel AI Gateway**, which routes to the configured model provider (with automatic fallback to a second provider if one is down). Stori sends only the context a task needs — for example, your outline and character notes when drafting a chapter. Stori itself never trains models on your work; check your configured model provider's data policy (AI Gateway lets you choose providers and models).

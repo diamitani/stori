@@ -16,6 +16,12 @@ import type {
   ResourceSummary,
   UsageSnapshot,
   UserAccount,
+  ActivityEntry,
+  AssetKind,
+  ProjectVersionSummary,
+  StorageSnapshot,
+  WorkspaceAsset,
+  WorkspaceDocument,
 } from '../types/stori';
 
 export interface AuthResponse {
@@ -274,12 +280,85 @@ export const storiApi = {
     }>('/api/studio/production-plan', { method: 'POST', body: JSON.stringify(payload) }, token);
   },
 
-  confirmApproval(approvalId: string, token?: string | null) {
+  confirmApproval(approvalId: string, token?: string | null, meta?: { projectId: string; toolName: string }) {
     return requestJson<{ approved: boolean }>(
       `/api/studio/approvals/${encodeURIComponent(approvalId)}/confirm`,
-      { method: 'POST' },
+      { method: 'POST', body: JSON.stringify(meta || {}) },
       token
     );
+  },
+
+  // ---------------------------------------------------------------- workspace
+  getWorkspace(projectId: string, token: string) {
+    return requestJson<{
+      mode: 'supabase' | 'local';
+      storage: StorageSnapshot;
+      assets: WorkspaceAsset[];
+      versions: ProjectVersionSummary[];
+      documents: WorkspaceDocument[];
+      activity: ActivityEntry[];
+    }>(`/api/projects/${encodeURIComponent(projectId)}/workspace`, { method: 'GET' }, token);
+  },
+
+  /** Uploads a file: get a signed link, send the bytes straight to storage, then confirm. */
+  async uploadAsset(projectId: string, file: File, kind: AssetKind, token: string, notes = '') {
+    const pid = encodeURIComponent(projectId);
+    const prep = await requestJson<{ ticket: string; uploadUrl: string; headers: Record<string, string> }>(
+      `/api/projects/${pid}/assets/upload-url`,
+      { method: 'POST', body: JSON.stringify({ fileName: file.name, mimeType: file.type, sizeBytes: file.size, kind }) },
+      token
+    );
+    const put = await fetch(prep.uploadUrl, { method: 'PUT', headers: prep.headers, body: file });
+    if (!put.ok) throw new Error('The upload did not finish. Check your connection and try again.');
+    return requestJson<{ asset: WorkspaceAsset }>(
+      `/api/projects/${pid}/assets`,
+      { method: 'POST', body: JSON.stringify({ ticket: prep.ticket, notes }) },
+      token
+    );
+  },
+
+  assetDownloadUrl(assetId: string, token: string) {
+    return requestJson<{ url: string }>(`/api/assets/${encodeURIComponent(assetId)}/download-url`, { method: 'GET' }, token);
+  },
+
+  deleteAsset(assetId: string, token: string) {
+    return requestJson<{ ok: boolean }>(`/api/assets/${encodeURIComponent(assetId)}`, { method: 'DELETE' }, token);
+  },
+
+  saveVersion(project: StoryProject, token: string, label: string, source: 'manual' | 'agent' | 'import' = 'manual') {
+    return requestJson<{ version: ProjectVersionSummary }>(
+      `/api/projects/${encodeURIComponent(project.id)}/versions`,
+      { method: 'POST', body: JSON.stringify({ project, label, source }) },
+      token
+    );
+  },
+
+  restoreVersion(versionId: string, current: StoryProject, token: string) {
+    return requestJson<{ project: StoryProject; version: ProjectVersionSummary }>(
+      `/api/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST', body: JSON.stringify({ current }) },
+      token
+    );
+  },
+
+  createDocument(projectId: string, doc: Partial<WorkspaceDocument>, token: string) {
+    return requestJson<{ document: WorkspaceDocument }>(
+      `/api/projects/${encodeURIComponent(projectId)}/documents`,
+      { method: 'POST', body: JSON.stringify(doc) },
+      token
+    );
+  },
+
+  updateDocument(docId: string, doc: Partial<WorkspaceDocument>, token: string) {
+    return requestJson<{ document: WorkspaceDocument }>(
+      `/api/documents/${encodeURIComponent(docId)}`,
+      { method: 'PATCH', body: JSON.stringify(doc) },
+      token
+    );
+  },
+
+  deleteDocument(docId: string, token: string) {
+    return requestJson<{ ok: boolean }>(`/api/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' }, token);
   },
 
   subscribeNewsletter(email: string) {

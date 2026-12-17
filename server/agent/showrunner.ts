@@ -22,6 +22,8 @@ import type {
 import { generateStructuredJson, getAiProviderStatus, withLlmUsage, type LlmUsage } from '../ai/llm.ts';
 import { getSupabaseAdmin } from '../supabase/client.ts';
 import { AGENT_TOOLS, TOOL_BY_NAME, type ToolContext } from './tools.ts';
+import { summarizeWorkflow } from '../../src/lib/workflow.ts';
+import { createDocument, listAssets } from '../workspace/store.ts';
 
 const MAX_STEPS = 6;
 const MAX_GENERATIVE = 2;
@@ -70,7 +72,7 @@ function projectSnapshot(p: StoryProject) {
   });
 }
 
-function systemPrompt(project: StoryProject, writerName: string | null) {
+function systemPrompt(project: StoryProject, writerName: string | null, files: string) {
   const tools = AGENT_TOOLS.map(
     (t) => `- ${t.name}${t.generative ? ' [specialist, costs 1 action]' : ''}: ${t.description}\n  input: ${t.input}`
   ).join('\n');
@@ -83,6 +85,12 @@ ${writerName ? `You are working with ${writerName}.` : 'The writer is browsing a
 CURRENT PROJECT (snapshot):
 ${projectSnapshot(project)}
 
+GUIDED WORKFLOW (the structured path this project follows):
+${summarizeWorkflow(project)}
+
+UPLOADED FILES:
+${files}
+
 TOOLS:
 ${tools}
 
@@ -94,6 +102,8 @@ HOW TO WORK
 5. You never change the project yourself. Specialist output becomes a proposal or a review-gate draft; tell the writer it is waiting for their approval.
 6. When unsure about a fact, say so and point to the official source listed in the resource.
 7. You are not a lawyer or accountant. For contracts, rights and tax, give general information and recommend a qualified professional.
+8. Keep the writer on the guided workflow. When they ask what to do next, seem stuck, or jump far ahead, name the next open step, why it matters and the guide to follow (get_workflow has the detail).
+9. Documents you create with fill_template are saved to a signed-in writer's workspace automatically; say so.
 
 ANSWER STYLE
 - Warm, direct, specific to THIS project. Use the writer's character names and beats.
@@ -140,7 +150,16 @@ export async function runShowrunner(params: {
   let reply = '';
 
   const generativeBudget = Math.max(0, Math.min(MAX_GENERATIVE, params.remainingActions - 1));
-  const system = systemPrompt(params.project, params.writerName);
+  let files = params.userId ? 'None uploaded.' : 'Guest: file storage needs a free account.';
+  if (params.userId) {
+    try {
+      const assets = await listAssets(params.userId, params.project.id);
+      if (assets.length) files = assets.slice(0, 15).map((f) => `- ${f.fileName} (${f.kind})`).join('\n');
+    } catch {
+      files = 'Unavailable right now.';
+    }
+  }
+  const system = systemPrompt(params.project, params.writerName, files);
 
   await withLlmUsage(
     (u) => usage.push(u),
@@ -198,6 +217,23 @@ export async function runShowrunner(params: {
     reply = steps.length
       ? 'I finished the work above — review the results below and tell me what to adjust.'
       : 'Tell me a little more about what you are working on and I will take it from there.';
+  }
+
+  // Save generated documents to the writer's workspace so nothing is lost.
+  if (params.userId) {
+    for (const doc of ctx.documents) {
+      try {
+        const saved = await createDocument(params.userId, params.project.id, {
+          title: doc.title,
+          body: doc.markdown,
+          kind: doc.templateSlug ? 'template' : 'agent',
+          templateSlug: doc.templateSlug || null,
+        });
+        doc.savedDocumentId = saved.id;
+      } catch (err) {
+        console.error('[showrunner] could not save document:', err instanceof Error ? err.message : err);
+      }
+    }
   }
 
   const model = usage.reduce(

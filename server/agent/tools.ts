@@ -29,6 +29,8 @@ import {
   runStoryArchitectureTool,
 } from '../rostr/runtime.ts';
 import { analyzeProjectInSandbox } from '../sandbox/agent37.ts';
+import { evaluateWorkflow } from '../../src/lib/workflow.ts';
+import { listAssets, readAssetText } from '../workspace/store.ts';
 
 export interface ToolContext {
   project: StoryProject;
@@ -126,6 +128,68 @@ export const AGENT_TOOLS: AgentTool[] = [
         out = rest;
       } else return { ok: false, summary: 'Unknown section', observation: 'Unknown section name.' };
       return { ok: true, summary: `Read project ${section}${n ? ` #${n}` : ''}`, observation: JSON.stringify(out).slice(0, 7000) };
+    },
+  },
+  {
+    name: 'get_workflow',
+    label: 'Checked the guided workflow',
+    description:
+      'The project\'s step-by-step workflow (develop → write → revise → protect & pitch, or the production equivalent): every step with its status, what "done" means and the guide to follow. Use when the writer asks what to do next, how far along they are, or seems stuck.',
+    input: '{}',
+    generative: false,
+    async run(_input, ctx) {
+      const wf = evaluateWorkflow(ctx.project);
+      const lines = wf.stages.map(
+        (s) =>
+          `${s.title} (${s.done}/${s.total}):\n` +
+          s.tasks
+            .map((t) => `  - [${t.status}] ${t.title} (key ${t.key}). Done when: ${t.doneWhen}. Guides: ${t.guides.join(', ') || 'none'}`)
+            .join('\n')
+      );
+      for (const slug of wf.next?.guides || []) cite(ctx, slug);
+      return {
+        ok: true,
+        summary: `Workflow ${wf.percent}% complete · next: ${wf.next?.title || 'all done'}`,
+        observation: `Format: ${wf.format}. ${wf.done}/${wf.total} done. Current stage: ${wf.currentStage}.\n${lines.join('\n')}`,
+      };
+    },
+  },
+  {
+    name: 'list_files',
+    label: 'Listed project files',
+    description: 'List files the writer uploaded to this project (manuscripts, scripts, research, contracts). Signed-in writers only.',
+    input: '{}',
+    generative: false,
+    async run(_input, ctx) {
+      if (!ctx.userId) return { ok: false, summary: 'Sign in to use files', observation: 'The writer is a guest, so there are no stored files.' };
+      const files = await listAssets(ctx.userId, ctx.project.id);
+      if (!files.length) return { ok: true, summary: 'No files uploaded', observation: 'No files uploaded to this project yet.' };
+      return {
+        ok: true,
+        summary: `${files.length} file${files.length === 1 ? '' : 's'} in the workspace`,
+        observation: files
+          .map((f) => `- ${f.fileName} (${f.kind}, ${Math.ceil(f.sizeBytes / 1024)} KB, id ${f.id})${f.notes ? ` notes: ${f.notes}` : ''}`)
+          .join('\n'),
+      };
+    },
+  },
+  {
+    name: 'read_file',
+    label: 'Read an uploaded file',
+    description:
+      'Read the text of an uploaded file by file name (or id). Works for .md, .txt, .fountain, .fdx, .csv and .json. Use it to review a manuscript or script the writer uploaded.',
+    input: '{"file": string}',
+    generative: false,
+    async run(input, ctx) {
+      if (!ctx.userId) return { ok: false, summary: 'Sign in to use files', observation: 'The writer is a guest, so there are no stored files.' };
+      const ref = str(input.file, 200);
+      if (!ref) return { ok: false, summary: 'No file named', observation: 'Pass {"file": "<file name or id>"}.' };
+      const { asset, text, truncated } = await readAssetText(ctx.userId, ctx.project.id, ref, 30000);
+      return {
+        ok: true,
+        summary: `Read ${asset.fileName}${truncated ? ' (first part)' : ''}`,
+        observation: `FILE ${asset.fileName}${truncated ? ' (truncated to the first 30,000 characters)' : ''}:\n${text}`,
+      };
     },
   },
   {
