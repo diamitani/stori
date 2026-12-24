@@ -1,0 +1,7 @@
+# Stori
+
+> Develop stories and characters, plan a production, and explore publishing tools in one writing studio.
+
+## Start here
+
+- [Stori home](https://stori-inky.vercel.app/)
