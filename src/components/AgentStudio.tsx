@@ -142,6 +142,8 @@ export function AgentStudio({
   }
 
   function applyProposal(p: AgentProposal) {
+    // Snapshot first so any Showrunner change can be undone from Version history.
+    if (authToken) storiApi.saveVersion(project, authToken, `Before: ${p.label}`.slice(0, 140), 'agent').catch(() => {});
     onChangeProject((prev) => ({ ...prev, ...p.patch }));
     setApplied((prev) => new Set(prev).add(p.id));
     onNotify(`Applied: ${p.label}`);
@@ -287,6 +289,11 @@ export function AgentStudio({
                     <span className="inline-flex items-center gap-2">
                       <FileText className="h-4 w-4 text-[#1E3A5F]" />
                       {d.title}
+                      {d.savedDocumentId && (
+                        <span className="rounded-full bg-[#E8F0E6] px-2 py-0.5 text-[11px] font-medium text-[#2F5D2A]">
+                          Saved to Workspace
+                        </span>
+                      )}
                     </span>
                     <span className="flex gap-2">
                       <button

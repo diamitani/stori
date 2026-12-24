@@ -41,6 +41,30 @@ import {
   upsertUserProject,
 } from './supabase.ts';
 import {
+  ASSET_KINDS,
+  WorkspaceError,
+  assetDownloadUrl,
+  completeUpload,
+  createDocument,
+  createUploadTicket,
+  createVersion,
+  deleteAsset,
+  deleteDocument,
+  deleteProjectWorkspace,
+  getVersionPayload,
+  listActivity,
+  listAssets,
+  listDocuments,
+  listVersions,
+  logActivity,
+  maybeAutosave,
+  readLocalDownload,
+  storageSnapshot,
+  storeLocalUpload,
+  updateDocument,
+  workspaceMode,
+} from './workspace/store.ts';
+import {
   QuotaExceededError,
   assertQuota,
   burstLimited,
@@ -135,10 +159,49 @@ class BadRequest extends Error {
   status = 400;
 }
 
+function sendError(res: Response, err: unknown, fallback: string) {
+  const status = err instanceof WorkspaceError ? err.status : (err as { status?: number }).status || 500;
+  if (status >= 500 && !(err instanceof WorkspaceError)) console.error(`[api] ${fallback}`, err);
+  res.status(status).json({ error: status >= 500 && !(err instanceof WorkspaceError) ? fallback : errorMessage(err, fallback) });
+}
+
+function contentDisposition(fileName: string) {
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
+
 export function createApp() {
   const app = express();
   app.set('trust proxy', true);
   app.disable('x-powered-by');
+
+  // Local-development file transfer (Supabase Storage handles this in production).
+  // Registered before the JSON parser so uploaded .json files arrive as raw bytes.
+  app.put(
+    '/api/workspace/local-upload',
+    express.raw({ type: () => true, limit: '15mb' }),
+    (req: Request, res: Response) => {
+      try {
+        if (workspaceMode() !== 'local') throw new WorkspaceError('Not available.', 404);
+        storeLocalUpload(String(req.query.ticket || ''), Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+        res.json({ ok: true });
+      } catch (err) {
+        sendError(res, err, 'Upload failed.');
+      }
+    }
+  );
+  app.get('/api/workspace/local-download', (req: Request, res: Response) => {
+    try {
+      if (workspaceMode() !== 'local') throw new WorkspaceError('Not available.', 404);
+      const file = readLocalDownload(String(req.query.ticket || ''));
+      res.setHeader('Content-Type', file.mimeType);
+      res.setHeader('Content-Disposition', contentDisposition(file.fileName));
+      res.send(file.buffer);
+    } catch (err) {
+      sendError(res, err, 'Download failed.');
+    }
+  });
+
   app.use(express.json({ limit: '5mb' }));
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
@@ -170,6 +233,7 @@ export function createApp() {
     res.json({
       ok: true,
       storage: isSupabaseConfigured() ? 'supabase' : 'workspace',
+      files: workspaceMode(),
       auth: authMode(),
       ai: getAiProviderStatus(),
       sandbox: getSandboxStatus(),
@@ -283,15 +347,20 @@ export function createApp() {
       return;
     }
     try {
-      res.json({ project: await upsertUserProject(req.user!.id, project) });
-    } catch {
-      res.status(500).json({ error: 'Could not save story.' });
+      const saved = await upsertUserProject(req.user!.id, project);
+      await maybeAutosave(req.user!.id, saved);
+      res.json({ project: saved });
+    } catch (err) {
+      res.status(502).json({ error: errorMessage(err, 'Could not save story.') });
     }
   });
 
   app.delete('/api/projects/:id', requireUser, async (req: AuthedRequest, res) => {
     try {
       await deleteUserProject(req.user!.id, String(req.params.id));
+      await deleteProjectWorkspace(req.user!.id, String(req.params.id)).catch((err) =>
+        console.error('[projects] workspace cleanup failed:', err)
+      );
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'Could not delete story.' });
@@ -539,8 +608,16 @@ export function createApp() {
     })
   );
 
-  app.post('/api/studio/approvals/:approvalId/confirm', (req, res) => {
+  app.post('/api/studio/approvals/:approvalId/confirm', async (req: AuthedRequest, res) => {
     const item = resolveStagedApproval(String(req.params.approvalId || ''));
+    // Audit trail: record who approved which AI draft, and when.
+    const projectId = String(req.body?.projectId || '');
+    if (req.user && /^[A-Za-z0-9_\-]{1,120}$/.test(projectId)) {
+      await logActivity(req.user.id, projectId, 'draft.approved', {
+        approvalId: String(req.params.approvalId || '').slice(0, 40),
+        tool: String(req.body?.toolName || item?.toolName || '').slice(0, 60),
+      });
+    }
     res.json(item ? { approved: true, item } : { approved: true });
   });
 
@@ -599,6 +676,157 @@ export function createApp() {
       });
     } catch {
       res.status(500).json({ error: 'Unable to submit your inquiry right now.' });
+    }
+  });
+
+  // ------------------------------------------------------------------ workspace
+  // Everything a signed-in writer keeps with a project: files, versions, documents, activity.
+  const wsLimit = (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (burstLimited(`ws:${req.user!.id}`, 90)) {
+      res.status(429).json({ error: 'Too many requests. Give it a few seconds and try again.' });
+      return;
+    }
+    next();
+  };
+  const pid = (req: Request) => String(req.params.id);
+
+  app.get('/api/projects/:id/workspace', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      const uid = req.user!.id;
+      const [storage, assets, versions, documents, activity] = await Promise.all([
+        storageSnapshot(uid, req.user!.plan || 'free'),
+        listAssets(uid, pid(req)),
+        listVersions(uid, pid(req)),
+        listDocuments(uid, pid(req)),
+        listActivity(uid, pid(req), 25),
+      ]);
+      res.json({ mode: workspaceMode(), storage, assets, versions, documents, activity });
+    } catch (err) {
+      sendError(res, err, 'Could not load your workspace.');
+    }
+  });
+
+  // Files: 1) ask for an upload link, 2) the browser uploads directly, 3) confirm.
+  app.post('/api/projects/:id/assets/upload-url', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      const b = req.body || {};
+      res.json(
+        await createUploadTicket({
+          userId: req.user!.id,
+          plan: req.user!.plan || 'free',
+          projectId: pid(req),
+          fileName: String(b.fileName || ''),
+          mimeType: String(b.mimeType || ''),
+          sizeBytes: Number(b.sizeBytes),
+          kind: ASSET_KINDS.includes(b.kind) ? b.kind : 'other',
+        })
+      );
+    } catch (err) {
+      sendError(res, err, 'Could not prepare the upload.');
+    }
+  });
+
+  app.post('/api/projects/:id/assets', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      const asset = await completeUpload({
+        userId: req.user!.id,
+        plan: req.user!.plan || 'free',
+        ticket: String(req.body?.ticket || ''),
+        notes: req.body?.notes,
+      });
+      if (asset.projectId !== pid(req)) throw new WorkspaceError('Upload link does not match this project.', 400);
+      res.status(201).json({ asset });
+    } catch (err) {
+      sendError(res, err, 'Could not save the file.');
+    }
+  });
+
+  app.get('/api/assets/:assetId/download-url', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      res.json({ url: await assetDownloadUrl(req.user!.id, String(req.params.assetId)) });
+    } catch (err) {
+      sendError(res, err, 'Could not prepare the download.');
+    }
+  });
+
+  app.delete('/api/assets/:assetId', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      await deleteAsset(req.user!.id, String(req.params.assetId));
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err, 'Could not delete the file.');
+    }
+  });
+
+  // Version history
+  app.get('/api/projects/:id/versions', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      res.json({ versions: await listVersions(req.user!.id, pid(req)) });
+    } catch (err) {
+      sendError(res, err, 'Could not load version history.');
+    }
+  });
+
+  app.post('/api/projects/:id/versions', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      const project = req.body?.project as StoryProject | undefined;
+      if (!project || project.id !== pid(req)) throw new WorkspaceError('Invalid story payload.');
+      const source = ['manual', 'agent', 'import'].includes(req.body?.source) ? req.body.source : 'manual';
+      res.status(201).json({
+        version: await createVersion({ userId: req.user!.id, project, source, label: req.body?.label }),
+      });
+    } catch (err) {
+      sendError(res, err, 'Could not save a version.');
+    }
+  });
+
+  app.post('/api/versions/:versionId/restore', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      const uid = req.user!.id;
+      const { version, project } = await getVersionPayload(uid, String(req.params.versionId));
+      // Safety net: snapshot the current state first, so a restore can always be undone.
+      const current = req.body?.current as StoryProject | undefined;
+      if (current && current.id === version.projectId) {
+        await createVersion({ userId: uid, project: current, source: 'restore', label: 'Before restoring an earlier version' });
+      }
+      await logActivity(uid, version.projectId, 'version.restored', { versionId: version.id, label: version.label });
+      res.json({ project: { ...project, updatedAt: new Date().toISOString() }, version });
+    } catch (err) {
+      sendError(res, err, 'Could not restore that version.');
+    }
+  });
+
+  // Documents
+  app.get('/api/projects/:id/documents', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      res.json({ documents: await listDocuments(req.user!.id, pid(req)) });
+    } catch (err) {
+      sendError(res, err, 'Could not load documents.');
+    }
+  });
+
+  app.post('/api/projects/:id/documents', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      res.status(201).json({ document: await createDocument(req.user!.id, pid(req), req.body || {}) });
+    } catch (err) {
+      sendError(res, err, 'Could not save the document.');
+    }
+  });
+
+  app.patch('/api/documents/:docId', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      res.json({ document: await updateDocument(req.user!.id, String(req.params.docId), req.body || {}) });
+    } catch (err) {
+      sendError(res, err, 'Could not update the document.');
+    }
+  });
+
+  app.delete('/api/documents/:docId', requireUser, wsLimit, async (req: AuthedRequest, res) => {
+    try {
+      await deleteDocument(req.user!.id, String(req.params.docId));
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err, 'Could not delete the document.');
     }
   });
 

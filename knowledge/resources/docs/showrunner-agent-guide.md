@@ -20,6 +20,8 @@ updated: 2026-12-16
 | "Draft chapter 3" | `draft_chapter` | A chapter in your review gate |
 | "Write the scene where…" | `draft_scene` | A formatted screenplay scene in your review gate |
 | SAG-AFTRA tier or cost questions | `classify_sag_aftra` | Deterministic agreement match + scale and P&H estimate |
+| "What should I do next?" or feeling stuck | `get_workflow` | Your next open step in the guided workflow, why it matters and the guide to follow |
+| Reviewing something you uploaded | `list_files`, `read_file` | Notes on your own manuscript or script file (.md, .txt, .fountain, .fdx, .csv, .json) |
 | "Build my production plan" | `build_production_plan` | Full plan in your review gate |
 | "Analyze my manuscript" | `analyze_manuscript` | Word counts, readability, dialogue share, repeated words, screenplay page estimate |
 | "Fill the query letter template" | `fill_template` | A completed document with [PLACEHOLDERS] for anything it shouldn't invent |
@@ -45,7 +47,7 @@ When you are signed in and the platform has an Agent37 sandbox configured, `anal
 - "Draft chapter 4 focusing on the midpoint reversal."
 
 ## Limits
-Each Showrunner turn costs **1 AI action**, plus 1 for each specialist tool it runs (up to 2 per turn). Reading resources, reading your project, the SAG-AFTRA calculator and analytics are free. See *Plans, Limits & Usage*.
+Each Showrunner turn costs **1 AI action**, plus 1 for each specialist tool it runs (up to 2 per turn). Reading resources, reading your project or files, checking the workflow, the SAG-AFTRA calculator and analytics are free. Documents Showrunner writes are saved to your Workspace automatically when you are signed in. See *Plans, Limits & Usage*.
 
 ## What it won't do
 - Invent industry facts, rates, credits, agents or contacts. If it doesn't know, it says so and points you to the official source.

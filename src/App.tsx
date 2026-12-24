@@ -15,6 +15,7 @@ import { ProductionStudio } from './components/ProductionStudio';
 import { ResourcesHub } from './components/ResourcesHub';
 import { ReviewGateBanner } from './components/ReviewGateBanner';
 import { ScreenplayStudio } from './components/ScreenplayStudio';
+import { WorkspaceStudio } from './components/WorkspaceStudio';
 import { StoriLogo } from './components/StoriLogo';
 import { createBlankProject, createSampleProjects } from './data/sampleProjects';
 import { onSessionRefreshed, refreshSession, storiApi } from './lib/api';
@@ -28,7 +29,7 @@ import type {
   UserAccount,
 } from './types/stori';
 
-type StudioTab = 'agent' | 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
+type StudioTab = 'agent' | 'workspace' | 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
 type Surface = 'marketing' | 'studio' | 'resources';
 
 /** Read the initial screen from the URL so /resources and /resources/<slug> links work. */
@@ -316,7 +317,9 @@ export default function App() {
     const item = pendingApproval;
     setPendingApproval(null);
 
-    storiApi.confirmApproval(item.approvalId, authToken).catch(() => {});
+    storiApi
+      .confirmApproval(item.approvalId, authToken, { projectId: activeProject.id, toolName: item.toolName })
+      .catch(() => {});
 
     if (item.toolName === 'draft_book_chapter') {
       const chapter: Chapter = { ...(item.payload as Chapter), status: 'approved' };
@@ -446,6 +449,7 @@ export default function App() {
                 {(
                   [
                     ['agent', 'Showrunner'],
+                    ['workspace', 'Workspace'],
                     ['manuscript', 'Manuscript'],
                     ['screenplay', 'Screenplay'],
                     ['cast-bible', 'Cast & Bible'],
@@ -629,6 +633,19 @@ export default function App() {
                   onConsumeInitialPrompt={() => setAgentPrompt(null)}
                   onChangeProject={updateActiveProject}
                   onStageApproval={setPendingApproval}
+                  onOpenResource={(slug) => setSurface('resources', slug)}
+                  onRequireAccount={() => setAuthModalMode('signup')}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'workspace' && (
+                <WorkspaceStudio
+                  project={activeProject}
+                  authToken={authToken}
+                  isSignedIn={Boolean(user)}
+                  onChangeProject={updateActiveProject}
+                  onAskShowrunner={openShowrunner}
                   onOpenResource={(slug) => setSurface('resources', slug)}
                   onRequireAccount={() => setAuthModalMode('signup')}
                   onNotify={notify}
