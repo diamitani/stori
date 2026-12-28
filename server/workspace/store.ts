@@ -10,6 +10,7 @@
  * large files never pass through (or time out) the API function. The server only signs the
  * request beforehand and checks the real size afterwards.
  */
+import { PLANS } from '../../src/lib/plans.ts';
 import crypto from 'crypto';
 import type {
   ActivityEntry,
@@ -30,9 +31,9 @@ const MB = 1024 * 1024;
 export const MAX_FILE_BYTES = 50 * MB;
 const LOCAL_MAX_FILE_BYTES = 15 * MB;
 export const STORAGE_LIMIT_BYTES: Record<PlanTier, number> = {
-  free: 250 * MB,
-  pro: 10 * 1024 * MB,
-  studio: 100 * 1024 * MB,
+  free: PLANS.free.storageBytes,
+  pro: PLANS.pro.storageBytes,
+  studio: PLANS.studio.storageBytes,
 };
 const MAX_VERSIONS_PER_PROJECT = 60;
 const AUTOSAVE_EVERY_MS = 30 * 60 * 1000;
@@ -726,6 +727,31 @@ export async function deleteDocument(userId: string, docId: string): Promise<voi
 }
 
 // ------------------------------------------------------------------ project cleanup
+
+/**
+ * Account deletion: clears every project's files (including projects that were never synced,
+ * so no uploads are left behind) and the Showrunner chat history.
+ */
+export async function purgeUserData(userId: string): Promise<void> {
+  const ids = new Set<string>();
+  const client = db();
+  if (client) {
+    for (const table of ['stori_assets', 'stori_project_versions', 'stori_documents']) {
+      const { data, error } = await client.from(table).select('project_id').eq('user_id', userId).limit(10000);
+      if (error) throw new WorkspaceError('Could not delete your files. Please try again.', 502);
+      for (const row of data || []) ids.add(row.project_id);
+    }
+  } else {
+    for (const a of mem.assets.values()) if (a.userId === userId) ids.add(a.projectId);
+    for (const v of mem.versions) if (v.userId === userId) ids.add(v.projectId);
+    for (const d of mem.documents.values()) if (d.userId === userId) ids.add(d.projectId);
+  }
+  for (const id of ids) await deleteProjectWorkspace(userId, id);
+  if (client) {
+    const { error } = await client.from('stori_agent_runs').delete().eq('user_id', userId);
+    if (error) throw new WorkspaceError('Could not delete your chat history. Please try again.', 502);
+  }
+}
 
 /** Removes every file, version and document for a deleted project. */
 export async function deleteProjectWorkspace(userId: string, projectId: string): Promise<void> {

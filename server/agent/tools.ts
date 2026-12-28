@@ -19,6 +19,7 @@ import type {
 } from '../../src/types/stori.ts';
 import { generateStructuredJson } from '../ai/llm.ts';
 import { getResource, searchResources } from '../resources/library.ts';
+import { getSkill } from '../skills/registry.ts';
 import {
   classifySagAftraTier,
   runChapterDraftTool,
@@ -452,5 +453,18 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   },
 ];
+
+AGENT_TOOLS.push({
+  name: 'use_skill',
+  label: 'Loaded a skill',
+  description: 'Load the playbook for one of the SKILLS listed above, then follow it.',
+  input: '{"skill_id": "logline-doctor"}',
+  generative: false,
+  run: async (input) => {
+    const skill = getSkill(str(input.skill_id, 60));
+    if (!skill) return { ok: false, summary: 'Unknown skill', observation: 'No skill with that id.' };
+    return { ok: true, summary: `Using “${skill.name}”`, observation: `Follow this playbook:\n${skill.instructions}` };
+  },
+});
 
 export const TOOL_BY_NAME = new Map(AGENT_TOOLS.map((t) => [t.name, t]));

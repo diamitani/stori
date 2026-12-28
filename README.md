@@ -2,6 +2,10 @@
 
 Stori is a vertical AI studio for writers and indie producers. It covers manuscripts, screenplays, series bibles and SAG-AFTRA production planning. It also includes **Showrunner**, an AI agent that researches, drafts and analyzes your project. Showrunner never changes your project until you approve.
 
+**Launching it?** Start with [`docs/plan/README.md`](docs/plan/README.md), then [`docs/plan/LAUNCH_CHECKLIST.md`](docs/plan/LAUNCH_CHECKLIST.md).
+
+Plans: Free, Pro $19/month, Studio $49/month. Limits live in `src/lib/plans.ts`.
+
 ## How it's built (plain English)
 
 ```
@@ -23,7 +27,7 @@ Express API (server/app.ts) ──► Supabase ......... accounts, saved project
 |---|---|
 | `src/` | The website and studio you see (React + Tailwind) |
 | `server/app.ts` | Every `/api/...` route |
-| `server/agent/` | Showrunner: `showrunner.ts` is the loop, `tools.ts` holds the 16 tools it can use |
+| `server/agent/` | Showrunner: `showrunner.ts` is the loop, `tools.ts` holds the 17 tools it can use |
 | `server/workspace/` | Files, version history, documents and the activity log |
 | `src/lib/workflow.ts` | The guided workflow: steps, what "done" means, which guide to follow |
 | `server/ai/llm.ts` | The one place that calls AI models (Gateway first, Gemini as backup) |
@@ -32,6 +36,9 @@ Express API (server/app.ts) ──► Supabase ......... accounts, saved project
 | `knowledge/resources/` | The library as Markdown files. Add a `.md` file and it appears on `/resources` |
 | `agents/` | Specialist writer/producer agents (instructions and skills) |
 | `supabase/migrations/` | Database tables and security rules |
+| `server/billing/` | Stripe subscriptions and the webhook |
+| `skills/` | One-click playbooks. Add a folder with a `SKILL.md` to add one |
+| `tests/` | `npm test` checks the API with a fake AI, Stripe and database |
 | `api/index.ts` | Entry point Vercel runs for the API |
 
 Every outside service is optional. Without one, Stori falls back to a local mode, so the app always runs.

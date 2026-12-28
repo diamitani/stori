@@ -59,7 +59,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
   return refreshInFlight;
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   url: string,
   options: RequestInit = {},
   token?: string | null
@@ -382,4 +382,50 @@ export const storiApi = {
       }
     );
   },
+};
+
+export interface SiteConfig {
+  accounts: boolean;
+  billing: boolean;
+  forms: boolean;
+  supportEmail: string | null;
+}
+
+export interface SkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  starter: string;
+}
+
+export interface AdminOverview {
+  users: {
+    total: number;
+    byPlan: { free: number; pro: number; studio: number };
+    recent: { name: string; email: string; plan: string; createdAt: string }[];
+  };
+  estimatedMrr: number;
+  ai: { today: { actions: number; tokens: number }; last30Days: { actions: number; tokens: number } };
+  inquiries: { name: string; email: string; projectType: string; message: string; createdAt: string }[];
+  subscribers: number;
+  alerts: { action: string; createdAt: string }[];
+  truncated: boolean;
+}
+
+const post = (body?: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body || {}) });
+
+export const platformApi = {
+  config: () => requestJson<SiteConfig>('/api/config'),
+  skills: () => requestJson<{ skills: SkillSummary[] }>('/api/skills'),
+  usage: (token: string | null) => requestJson<UsageSnapshot>('/api/usage', {}, token),
+  overview: (token: string) =>
+    requestJson<{ usage: UsageSnapshot; storage: StorageSnapshot }>('/api/account/overview', {}, token),
+  checkout: (token: string, plan: 'pro' | 'studio') =>
+    requestJson<{ url: string }>('/api/billing/checkout', post({ plan }), token),
+  portal: (token: string) => requestJson<{ url: string }>('/api/billing/portal', post(), token),
+  exportAccount: (token: string) => requestJson<Record<string, unknown>>('/api/account/export', {}, token),
+  deleteAccount: (token: string, confirmEmail: string) =>
+    requestJson<{ ok: true }>('/api/account', { method: 'DELETE', body: JSON.stringify({ confirmEmail }) }, token),
+  admin: (token: string) => requestJson<AdminOverview>('/api/admin/overview', {}, token),
 };

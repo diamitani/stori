@@ -139,6 +139,11 @@ export async function deleteUserProject(userId: string, projectId: string): Prom
   }
 }
 
+/** Owner dashboard in local development (no database). */
+export function localMarketingData() {
+  return { subscribers: memorySubscribers.size, inquiries: memoryInquiries.slice(0, 20) };
+}
+
 export async function saveNewsletterSubscriber(email: string): Promise<{ alreadySubscribed: boolean }> {
   const cleanEmail = email.trim().toLowerCase();
   const alreadySubscribed = memorySubscribers.has(cleanEmail);

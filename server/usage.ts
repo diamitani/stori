@@ -11,12 +11,13 @@ import crypto from 'crypto';
 import type { Request } from 'express';
 import type { PlanTier, UsageSnapshot, UserAccount } from '../src/types/stori.ts';
 import { getSupabaseAdmin } from './supabase/client.ts';
+import { DEFAULT_FREE_TIER_DAILY_CAP, GUEST_DAILY_AI_ACTIONS, PLANS } from '../src/lib/plans.ts';
 
 export const DAILY_AI_ACTIONS: Record<PlanTier | 'guest', number> = {
-  guest: 10,
-  free: 40,
-  pro: 400,
-  studio: 2000,
+  guest: GUEST_DAILY_AI_ACTIONS,
+  free: PLANS.free.dailyAiActions,
+  pro: PLANS.pro.dailyAiActions,
+  studio: PLANS.studio.dailyAiActions,
 };
 
 export interface UsageIdentity {
@@ -27,13 +28,31 @@ export interface UsageIdentity {
 
 export class QuotaExceededError extends Error {
   status = 429;
-  constructor(public usage: UsageSnapshot) {
+  constructor(public usage: UsageSnapshot, message?: string) {
     super(
-      usage.plan === 'guest'
+      message ? message : usage.plan === 'guest'
         ? `You've used today's ${usage.limit} free AI actions. Create a free account for ${DAILY_AI_ACTIONS.free} per day.`
         : `You've reached today's limit of ${usage.limit} AI actions on the ${usage.plan} plan. It resets at midnight UTC.`
     );
   }
+}
+
+/** Total AI actions guests and free users may spend today, together. Paying users are never blocked by it. */
+function freeTierCap() {
+  const n = Number(process.env.STORI_FREE_TIER_DAILY_CAP);
+  return Number.isFinite(n) && n >= 0 && process.env.STORI_FREE_TIER_DAILY_CAP ? n : DEFAULT_FREE_TIER_DAILY_CAP;
+}
+
+const freeTierSpend = { day: '', units: 0 }; // fallback when there is no database
+
+async function freeTierUnitsToday(): Promise<number> {
+  const memory = freeTierSpend.day === dayKey() ? freeTierSpend.units : 0;
+  const admin = getSupabaseAdmin();
+  if (admin) {
+    const { data, error } = await admin.rpc('stori_free_usage_today');
+    if (!error && data !== null) return Math.max(Number(data) || 0, memory);
+  }
+  return memory;
 }
 
 const memoryCounts = new Map<string, number>(); // `${day}:${key}` -> units
@@ -96,6 +115,12 @@ export async function getUsage(id: UsageIdentity): Promise<UsageSnapshot> {
 export async function assertQuota(id: UsageIdentity, units = 1): Promise<UsageSnapshot> {
   const usage = await getUsage(id);
   if (usage.remaining < units) throw new QuotaExceededError(usage);
+  if ((id.plan === 'guest' || id.plan === 'free') && (await freeTierUnitsToday()) + units > freeTierCap()) {
+    throw new QuotaExceededError(
+      { ...usage, remaining: 0 },
+      "Free AI actions are used up across Stori for today. They reset at midnight UTC, or upgrade to keep going."
+    );
+  }
   return usage;
 }
 
@@ -107,6 +132,10 @@ export async function recordUsage(
   const key = memoryKey(id);
   memoryCounts.set(key, (memoryCounts.get(key) || 0) + units);
   if (memoryCounts.size > 20000) memoryCounts.clear();
+  if (id.plan === 'guest' || id.plan === 'free') {
+    if (freeTierSpend.day !== dayKey()) Object.assign(freeTierSpend, { day: dayKey(), units: 0 });
+    freeTierSpend.units += units;
+  }
 
   const admin = getSupabaseAdmin();
   if (admin) {
