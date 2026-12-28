@@ -23,6 +23,7 @@ const body = (req: http.IncomingMessage) =>
 
 // ---- fake AI gateway: replies from a queue, otherwise a plain answer
 const aiQueue: object[] = [];
+let aiOutage = false;
 const respond = { thought: '', action: 'respond', tool: 'none', tool_input_json: '{}', response: 'Done.' };
 
 // ---- fake Stripe
@@ -77,6 +78,10 @@ before(async () => {
   const ai = await listen(async (req, res) => {
     await body(req);
     res.setHeader('content-type', 'application/json');
+    if (aiOutage) {
+      res.statusCode = 403;
+      return res.end(JSON.stringify({ error: { message: 'add a credit card at https://vercel.com/private-team' } }));
+    }
     res.end(JSON.stringify({ model: 'fake', choices: [{ message: { content: JSON.stringify(aiQueue.shift() || respond) } }] }));
   });
   const stripe = await listen(async (req, res) => {
@@ -128,6 +133,14 @@ describe('without a database (local mode)', () => {
     const reply = await chat();
     assert.equal(reply.status, 200);
     assert.deepEqual(reply.data.steps.map((s: any) => [s.tool, s.ok]), [['use_skill', true]]);
+  });
+
+  test('AI provider errors are not shown to visitors', async () => {
+    aiOutage = true;
+    const reply = await chat();
+    aiOutage = false;
+    assert.equal(reply.status, 500);
+    assert.doesNotMatch(reply.data.error, /vercel|credit card/i);
   });
 
   test('guests are limited to 3 AI actions a day', async () => {

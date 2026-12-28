@@ -155,7 +155,9 @@ async function gatewayChat(params: {
   if (!res.ok) {
     const message =
       typeof data.error === 'string' ? data.error : data.error?.message || `HTTP ${res.status}`;
-    throw new Error(`AI Gateway error: ${message}`);
+    // The provider's wording can name our accounts and dashboards: keep it in the server log only.
+    console.error(`[ai] gateway ${res.status}: ${message}`);
+    throw new Error('The AI writer is unavailable right now. Your work is safe; please try again later.');
   }
 
   emitUsage({

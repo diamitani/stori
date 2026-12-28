@@ -9,7 +9,8 @@ Do them in order. Where it says "env var": Vercel → your **stori** project →
 - [ ] Supabase → Authentication → URL Configuration → Site URL = your live address.
 
 ## 2. AI
-- [ ] Vercel → AI Gateway: check there is credit, and set a monthly **budget**. This is your hard stop on spend.
+- [ ] Vercel → AI Gateway (team that owns the project): **add a credit card**. Without it every AI request is refused, even though there is free credit.
+- [ ] On the same page set a monthly **budget**. This is your hard stop on spend.
 - [ ] No key needed on Vercel. Optional: `AI_GATEWAY_API_KEY`.
 
 ## 3. Payments
