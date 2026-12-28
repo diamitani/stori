@@ -16,8 +16,8 @@ const TERMS: Section[] = [
 
 const PRIVACY: Section[] = [
   ['What we collect', 'Your name, email and role; the stories, files and documents you save; how many AI actions you use; and a scrambled (hashed) form of your IP address to enforce limits. Payment card details go to Stripe and never reach Stori.'],
-  ['In your browser', 'Stories are also saved in your browser storage, and one secure cookie keeps you signed in. There are no advertising trackers.'],
-  ['Who processes it', 'Supabase (accounts and storage), Vercel (hosting and AI routing), Stripe (payments), the AI model provider that answers your request, and Agent37 if project analysis in a sandbox is turned on. Only the text needed for a request is sent to a model provider.'],
+  ['In your browser', 'Stories are also saved in your browser storage, and one secure cookie keeps you signed in. We use Google Analytics, which sets its own cookies, to measure visits.'],
+  ['Who processes it', 'Supabase (accounts and storage), Google (visit analytics), Vercel (hosting and AI routing), Stripe (payments), the AI model provider that answers your request, and Agent37 if project analysis in a sandbox is turned on. Only the text needed for a request is sent to a model provider.'],
   ['Training', 'Stori does not use your work to train AI models. Model providers handle requests under their own terms.'],
   ['Your choices', 'Download your data or delete your account from your dashboard. Deleting removes your stories, files and chat history. Usage counts are kept without your identity, and payment records are kept as the law requires.'],
 ];
