@@ -8,6 +8,10 @@ import { LogOut, Plus, Trash2, User } from 'lucide-react';
 import { AgentStudio } from './components/AgentStudio';
 import { AuthModal } from './components/AuthModal';
 import { CastBibleStudio } from './components/CastBibleStudio';
+import { Dashboard } from './components/Dashboard';
+import { LegalPage } from './components/LegalPage';
+import { OwnerDashboard } from './components/OwnerDashboard';
+import { SkillsLibrary } from './components/SkillsLibrary';
 import { ExportStudio } from './components/ExportStudio';
 import { ManuscriptStudio } from './components/ManuscriptStudio';
 import { MarketingSite } from './components/MarketingSite';
@@ -18,9 +22,11 @@ import { ScreenplayStudio } from './components/ScreenplayStudio';
 import { WorkspaceStudio } from './components/WorkspaceStudio';
 import { StoriLogo } from './components/StoriLogo';
 import { createBlankProject, createSampleProjects } from './data/sampleProjects';
-import { onSessionRefreshed, refreshSession, storiApi } from './lib/api';
+import { onSessionRefreshed, platformApi, refreshSession, storiApi, type SiteConfig } from './lib/api';
+import type { ImportResult } from './lib/importers';
 import type {
   Chapter,
+  PlanTier,
   ProductionPlan,
   ProjectFormat,
   ScreenplayScene,
@@ -29,14 +35,28 @@ import type {
   UserAccount,
 } from './types/stori';
 
-type StudioTab = 'agent' | 'workspace' | 'manuscript' | 'screenplay' | 'cast-bible' | 'production' | 'export';
-type Surface = 'marketing' | 'studio' | 'resources';
+type StudioTab =
+  | 'home'
+  | 'agent'
+  | 'skills'
+  | 'workspace'
+  | 'manuscript'
+  | 'screenplay'
+  | 'cast-bible'
+  | 'production'
+  | 'export'
+  | 'owner';
+type Surface = 'marketing' | 'studio' | 'resources' | 'terms' | 'privacy';
 
 /** Read the initial screen from the URL so /resources and /resources/<slug> links work. */
 function readRoute(): { surface: Surface; slug: string | null } {
   if (typeof window === 'undefined') return { surface: 'marketing', slug: null };
   const m = window.location.pathname.match(/^\/resources(?:\/([a-z0-9-]{1,100}))?\/?$/);
   if (m) return { surface: 'resources', slug: m[1] || null };
+  const legal = window.location.pathname.match(/^\/(terms|privacy)\/?$/);
+  if (legal) return { surface: legal[1] as 'terms' | 'privacy', slug: null };
+  // Returning from Stripe checkout or the billing portal.
+  if (new URLSearchParams(window.location.search).has('billing')) return { surface: 'studio', slug: null };
   return { surface: 'marketing', slug: null };
 }
 
@@ -59,7 +79,7 @@ export default function App() {
   const [surface, setSurfaceState] = useState<Surface>(() => readRoute().surface);
   const [resourceSlug, setResourceSlug] = useState<string | null>(() => readRoute().slug);
   const [agentPrompt, setAgentPrompt] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<StudioTab>('manuscript');
+  const [activeTab, setActiveTab] = useState<StudioTab>('home');
   const [projects, setProjects] = useState<StoryProject[]>(() => loadInitialProjects());
   const [activeProjectId, setActiveProjectId] = useState<string>(() => loadInitialProjects()[0].id);
 
@@ -75,6 +95,20 @@ export default function App() {
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const [config, setConfig] = useState<SiteConfig | null>(null);
+  const pendingPlanRef = useRef<'pro' | 'studio' | null>(null);
+
+  useEffect(() => {
+    platformApi.config().then(setConfig).catch(() => {});
+    const billing = new URLSearchParams(window.location.search).get('billing');
+    if (!billing) return;
+    window.history.replaceState({}, '', '/');
+    if (billing !== 'success') return;
+    setToast('Thank you. Your new plan appears within a minute.');
+    // The plan is set by Stripe's webhook, which can lag a few seconds behind the redirect.
+    const timers = [4000, 15000].map((ms) => window.setTimeout(() => void refreshSession(), ms));
+    return () => timers.forEach(window.clearTimeout);
+  }, []);
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) || projects[0];
@@ -87,7 +121,8 @@ export default function App() {
   function setSurface(next: Surface, slug: string | null = null) {
     setSurfaceState(next);
     setResourceSlug(next === 'resources' ? slug : null);
-    const path = next === 'resources' ? `/resources${slug ? `/${slug}` : ''}` : '/';
+    const path =
+      next === 'resources' ? `/resources${slug ? `/${slug}` : ''}` : next === 'terms' || next === 'privacy' ? `/${next}` : '/';
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
   }
 
@@ -213,9 +248,7 @@ export default function App() {
       return;
     }
 
-    if (initialFormat) {
-      setActiveTab(tabMap[initialFormat]);
-    }
+    setActiveTab(initialFormat ? tabMap[initialFormat] : 'home');
     setSurface('studio');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -243,6 +276,55 @@ export default function App() {
     setAuthModalMode(null);
     notify(`Welcome, ${loggedInUser.name}. Your studio is ready.`);
     await mergeSyncedProjects(token);
+    const plan = pendingPlanRef.current;
+    pendingPlanRef.current = null;
+    if (plan) await startCheckout(plan, token);
+  }
+
+  async function startCheckout(plan: 'pro' | 'studio', token: string) {
+    try {
+      window.location.assign((await platformApi.checkout(token, plan)).url);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not start checkout.');
+    }
+  }
+
+  function handleChoosePlan(plan: PlanTier) {
+    if (plan === 'free') {
+      if (user || !config?.accounts) void handleEnterStudio();
+      else setAuthModalMode('signup');
+      return;
+    }
+    if (authToken) {
+      void startCheckout(plan, authToken);
+      return;
+    }
+    pendingPlanRef.current = plan;
+    setAuthModalMode('signup');
+  }
+
+  function handleImportDraft(result: ImportResult) {
+    const format: ProjectFormat = result.scenes.length ? 'screenplay' : 'manuscript';
+    const created = {
+      ...createBlankProject({
+        title: result.title,
+        premise: '',
+        genre: 'Drama',
+        tone: 'Character-Driven',
+        primaryFormat: format,
+        authorName: user?.name || 'Author Name',
+      }),
+      chapters: result.chapters,
+      scenes: result.scenes,
+    };
+    setProjects((prev) => [created, ...prev]);
+    setActiveProjectId(created.id);
+    setActiveTab(format);
+    notify(
+      result.scenes.length
+        ? `Imported ${result.scenes.length} scenes. Check the formatting.`
+        : `Imported ${result.chapters.length} chapters. Check the breaks.`
+    );
   }
 
   async function mergeSyncedProjects(token: string) {
@@ -251,8 +333,10 @@ export default function App() {
       if (synced.projects.length > 0) {
         setProjects((prev) => {
           const byId = new Map<string, StoryProject>();
+          // Keep whichever copy is newer, so an old browser copy cannot overwrite newer cloud work.
           for (const p of [...synced.projects, ...prev]) {
-            byId.set(p.id, p);
+            const seen = byId.get(p.id);
+            if (!seen || (p.updatedAt || '') > (seen.updatedAt || '')) byId.set(p.id, p);
           }
           return Array.from(byId.values());
         });
@@ -411,9 +495,17 @@ export default function App() {
 
   return (
     <>
-      {surface === 'marketing' ? (
+      {surface === 'terms' || surface === 'privacy' ? (
+        <LegalPage page={surface} supportEmail={config?.supportEmail || null} onHome={() => setSurface('marketing')} />
+      ) : surface === 'marketing' ? (
         <MarketingSite
           user={user}
+          config={config}
+          onChoosePlan={handleChoosePlan}
+          onOpenLegal={(page) => {
+            setSurface(page);
+            window.scrollTo({ top: 0 });
+          }}
           onEnterStudio={handleEnterStudio}
           onOpenSampleProject={handleOpenSampleProject}
           onOpenAuth={(mode) => setAuthModalMode(mode)}
@@ -435,7 +527,7 @@ export default function App() {
         <div className="min-h-screen bg-[#FAF8F4] text-[#181715]">
           {/* Strict 3-Zone Studio Top Bar */}
           <header className="sticky top-0 z-30 border-b border-[#E5E0D5] bg-[#FAF8F4]/95 backdrop-blur-xs">
-            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-6 py-3.5">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-8 gap-y-2 px-6 py-3.5">
               <button
                 type="button"
                 onClick={() => setSurface('marketing')}
@@ -445,17 +537,20 @@ export default function App() {
                 <StoriLogo size="md" />
               </button>
 
-              <nav className="flex items-center gap-6 overflow-x-auto text-sm font-medium text-[#5C5852]">
+              <nav className="order-last flex w-full items-center gap-6 overflow-x-auto lg:order-none lg:w-auto text-sm font-medium text-[#5C5852]">
                 {(
                   [
+                    ['home', 'Home'],
                     ['agent', 'Showrunner'],
+                    ['skills', 'Skills'],
                     ['workspace', 'Workspace'],
                     ['manuscript', 'Manuscript'],
                     ['screenplay', 'Screenplay'],
                     ['cast-bible', 'Cast & Bible'],
                     ['production', 'Production'],
                     ['export', 'Export'],
-                  ] as const
+                    ...(user?.isAdmin ? ([['owner', 'Owner']] as const) : []),
+                  ] as [StudioTab, string][]
                 ).map(([tabId, label]) => (
                   <button
                     key={tabId}
@@ -488,7 +583,7 @@ export default function App() {
                       Sign Out
                     </button>
                   </div>
-                ) : (
+                ) : config?.accounts === false ? null : (
                   <button
                     type="button"
                     onClick={() => setAuthModalMode('signin')}
@@ -504,7 +599,7 @@ export default function App() {
           {/* Studio Two-Column Workspace */}
           <div className="mx-auto grid max-w-[1440px] gap-8 px-6 py-8 lg:grid-cols-12">
             {/* Left Story Rail */}
-            <aside className="space-y-6 lg:col-span-3">
+            <aside className="order-2 space-y-6 lg:order-1 lg:col-span-3">
               <div className="rounded-xl border border-[#E5E0D5] bg-[#F2EFE9]/75 p-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-semibold text-[#5C5852]">Your Stories</h2>
@@ -595,7 +690,7 @@ export default function App() {
                   </li>
                 </ul>
 
-                {!user && (
+                {!user && config?.accounts && (
                   <div className="mt-5 border-t border-[#E5E0D5] pt-4">
                     <p className="text-xs text-[#5C5852]">
                       Want to keep your desk synced across sessions?
@@ -613,7 +708,7 @@ export default function App() {
             </aside>
 
             {/* Main Editorial Canvas */}
-            <main className="min-w-0 lg:col-span-9">
+            <main className="order-1 min-w-0 lg:order-2 lg:col-span-9">
               {pendingApproval && (
                 <ReviewGateBanner
                   approval={pendingApproval}
@@ -623,6 +718,29 @@ export default function App() {
                   onDismiss={() => setPendingApproval(null)}
                 />
               )}
+
+              {activeTab === 'home' && (
+                <Dashboard
+                  user={user}
+                  authToken={authToken}
+                  config={config}
+                  projects={projects}
+                  onOpenProject={(id) => {
+                    setActiveProjectId(id);
+                    const format = projects.find((p) => p.id === id)?.primaryFormat || 'manuscript';
+                    setActiveTab(format === 'series-bible' ? 'cast-bible' : format);
+                  }}
+                  onNewProject={handleCreateNewProject}
+                  onImport={handleImportDraft}
+                  onUpgrade={(plan) => handleChoosePlan(plan)}
+                  onSignUp={() => setAuthModalMode('signup')}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'skills' && <SkillsLibrary onRun={openShowrunner} />}
+
+              {activeTab === 'owner' && user?.isAdmin && authToken && <OwnerDashboard authToken={authToken} />}
 
               {activeTab === 'agent' && (
                 <AgentStudio

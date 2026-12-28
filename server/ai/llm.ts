@@ -14,6 +14,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GoogleGenAI } from '@google/genai';
+import { getVercelOidcToken } from '@vercel/oidc';
 
 const GATEWAY_BASE_URL =
   process.env.AI_GATEWAY_BASE_URL?.trim() ||
@@ -47,12 +48,21 @@ function emitUsage(usage: LlmUsage) {
   }
 }
 
-function gatewayKey(): string | null {
-  const key =
-    process.env.AI_GATEWAY_API_KEY?.trim() ||
-    process.env.VERCEL_AI_GATEWAY_API_KEY?.trim() ||
-    process.env.VERCEL_OIDC_TOKEN?.trim();
-  return key && key.length > 8 ? key : null;
+/**
+ * The gateway credential. An API key works anywhere. On Vercel no key is needed: each
+ * request carries a short-lived OIDC token, so it must be read per call, not cached.
+ */
+async function gatewayKey(): Promise<string | null> {
+  const key = process.env.AI_GATEWAY_API_KEY?.trim() || process.env.VERCEL_AI_GATEWAY_API_KEY?.trim();
+  if (key && key.length > 8) return key;
+  if (process.env.VERCEL || process.env.VERCEL_OIDC_TOKEN) {
+    try {
+      return (await getVercelOidcToken()) || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 function geminiKey(): string | null {
@@ -61,8 +71,8 @@ function geminiKey(): string | null {
   return key;
 }
 
-export function getAiProviderStatus() {
-  const gateway = Boolean(gatewayKey());
+export async function getAiProviderStatus() {
+  const gateway = Boolean(await gatewayKey());
   return {
     provider: gateway ? 'vercel-ai-gateway' : geminiKey() ? 'gemini' : 'none',
     model: gateway ? primaryGatewayModel() : DEFAULT_GEMINI_MODEL,
@@ -106,7 +116,7 @@ async function gatewayChat(params: {
   schemaName?: string;
   maxTokens?: number;
 }): Promise<string> {
-  const key = gatewayKey();
+  const key = await gatewayKey();
   if (!key) throw new Error('Vercel AI Gateway is not configured.');
 
   const body: Record<string, unknown> = {
@@ -222,7 +232,7 @@ export async function generateStructuredJson<T>(params: {
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const raw = gatewayKey()
+      const raw = (await gatewayKey())
         ? await gatewayChat({
             systemInstruction: params.systemInstruction + jsonReminder,
             prompt: params.prompt,
@@ -247,5 +257,5 @@ export async function generateText(params: {
   thinkingLevel?: 'low' | 'medium' | 'high';
   maxTokens?: number;
 }): Promise<string> {
-  return gatewayKey() ? gatewayChat(params) : geminiCall(params);
+  return (await gatewayKey()) ? gatewayChat(params) : geminiCall(params);
 }

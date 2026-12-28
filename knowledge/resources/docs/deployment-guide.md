@@ -26,7 +26,7 @@ Stori runs with **zero configuration** for local development (in-memory accounts
 
 ## 1. Supabase
 1. Create a project at supabase.com.
-2. Run both files in `supabase/migrations/`, in order (Supabase CLI `supabase db push`, or paste `supabase/schema.sql` into the SQL Editor):
+2. Run every file in `supabase/migrations/`, in order (Supabase CLI `supabase db push`, or paste `supabase/schema.sql` into the SQL Editor):
    - `20261216000000_stori_platform.sql`: profiles (created automatically on sign-up), projects, usage events, agent run logs and marketing tables.
    - `20261217000000_stori_workspace.sql`: the private `stori-workspace` storage bucket and its access rules, files, version history, documents and the activity log.
 

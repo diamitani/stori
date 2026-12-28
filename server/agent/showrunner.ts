@@ -19,6 +19,7 @@ import type {
   StoryProject,
   UsageSnapshot,
 } from '../../src/types/stori.ts';
+import { listSkills } from '../skills/registry.ts';
 import { generateStructuredJson, getAiProviderStatus, withLlmUsage, type LlmUsage } from '../ai/llm.ts';
 import { getSupabaseAdmin } from '../supabase/client.ts';
 import { AGENT_TOOLS, TOOL_BY_NAME, type ToolContext } from './tools.ts';
@@ -90,6 +91,9 @@ ${summarizeWorkflow(project)}
 
 UPLOADED FILES:
 ${files}
+
+SKILLS (load with use_skill when one fits the request):
+${listSkills().map((s) => `- ${s.id}: ${s.description}`).join('\n')}
 
 TOOLS:
 ${tools}
@@ -236,6 +240,7 @@ export async function runShowrunner(params: {
     }
   }
 
+  const status = await getAiProviderStatus();
   const model = usage.reduce(
     (acc, u) => ({
       provider: u.provider,
@@ -243,7 +248,7 @@ export async function runShowrunner(params: {
       inputTokens: acc.inputTokens + u.inputTokens,
       outputTokens: acc.outputTokens + u.outputTokens,
     }),
-    { provider: getAiProviderStatus().provider, model: getAiProviderStatus().model, inputTokens: 0, outputTokens: 0 }
+    { provider: status.provider, model: status.model, inputTokens: 0, outputTokens: 0 }
   );
 
   const result = {

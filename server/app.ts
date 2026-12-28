@@ -5,7 +5,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { AgentChatMessage, ResourceKind, StoryProject, UserAccount } from '../src/types/stori.ts';
 import { runShowrunner } from './agent/showrunner.ts';
 import { getAiProviderStatus } from './ai/llm.ts';
+import { adminOverview, deleteAccount, exportAccount } from './account.ts';
+import { BillingError, billingEnabled, createCheckout, createPortal, handleWebhook } from './billing/stripe.ts';
+import { listSkills } from './skills/registry.ts';
 import {
+  accountsAvailable,
   authMode,
   refreshSession,
   requestPasswordReset,
@@ -160,6 +164,7 @@ class BadRequest extends Error {
 }
 
 function sendError(res: Response, err: unknown, fallback: string) {
+  if (err instanceof BillingError) return void res.status(err.status).json({ error: err.message });
   const status = err instanceof WorkspaceError ? err.status : (err as { status?: number }).status || 500;
   if (status >= 500 && !(err instanceof WorkspaceError)) console.error(`[api] ${fallback}`, err);
   res.status(status).json({ error: status >= 500 && !(err instanceof WorkspaceError) ? fallback : errorMessage(err, fallback) });
@@ -202,6 +207,18 @@ export function createApp() {
     }
   });
 
+  // Stripe signs the exact bytes it sends, so this must also come before the JSON parser.
+  app.post('/api/billing/webhook', express.raw({ type: () => true, limit: '1mb' }), async (req: Request, res: Response) => {
+    try {
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body || ''));
+      res.json(await handleWebhook(body, String(req.headers['stripe-signature'] || '')));
+    } catch (err) {
+      const status = (err as { status?: number }).status || 500;
+      if (status >= 500) console.error('[billing] webhook failed', err);
+      res.status(status).json({ error: status < 500 ? errorMessage(err, 'Bad request.') : 'Webhook failed.' });
+    }
+  });
+
   app.use(express.json({ limit: '5mb' }));
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
@@ -229,13 +246,26 @@ export function createApp() {
   };
 
   // ------------------------------------------------------------------ platform
-  app.get('/api/health', (_req, res) => {
+  /** What the website should show. Contains no secrets. */
+  app.get('/api/config', (_req, res) => {
+    res.json({
+      accounts: accountsAvailable(),
+      billing: billingEnabled(),
+      // Forms are offered only when what people type will actually be kept.
+      forms: isSupabaseConfigured() || !process.env.VERCEL,
+      supportEmail: process.env.SUPPORT_EMAIL || null,
+    });
+  });
+
+  app.get('/api/health', async (_req, res) => {
     res.json({
       ok: true,
       storage: isSupabaseConfigured() ? 'supabase' : 'workspace',
       files: workspaceMode(),
       auth: authMode(),
-      ai: getAiProviderStatus(),
+      ai: await getAiProviderStatus(),
+      accounts: accountsAvailable(),
+      billing: billingEnabled(),
       sandbox: getSandboxStatus(),
       integrations: getComposioStatus(),
     });
@@ -246,6 +276,19 @@ export function createApp() {
   });
 
   // ------------------------------------------------------------------ auth
+  const closed = (ok: () => boolean, message: string) => (_req: Request, res: Response, next: NextFunction) => {
+    if (ok()) return next();
+    res.status(503).json({ error: message });
+  };
+  app.use(
+    ['/api/auth/signup', '/api/auth/signin'],
+    closed(accountsAvailable, 'Accounts are not open yet. Your work is saved in this browser; export a backup to keep it safe.')
+  );
+  app.use(
+    '/api/marketing',
+    closed(() => isSupabaseConfigured() || !process.env.VERCEL, 'This form is not open yet.')
+  );
+
   app.post('/api/auth/signup', async (req, res) => {
     if (burstLimited(`signup:${req.ip}`, 5)) {
       res.status(429).json({ error: 'Too many sign-up attempts. Try again in a minute.' });
@@ -365,6 +408,72 @@ export function createApp() {
     } catch {
       res.status(500).json({ error: 'Could not delete story.' });
     }
+  });
+
+  // ------------------------------------------------------------------ billing, account, owner
+  app.post('/api/billing/checkout', requireUser, async (req: AuthedRequest, res) => {
+    if (burstLimited(`billing:${req.user!.id}`, 10)) return void res.status(429).json({ error: 'Please try again in a minute.' });
+    try {
+      res.json({ url: await createCheckout(req.user!, String(req.body?.plan || ''), siteUrl(req)) });
+    } catch (err) {
+      sendError(res, err, 'Could not start checkout. Please try again.');
+    }
+  });
+
+  app.post('/api/billing/portal', requireUser, async (req: AuthedRequest, res) => {
+    try {
+      res.json({ url: await createPortal(req.user!, siteUrl(req)) });
+    } catch (err) {
+      sendError(res, err, 'Could not open billing. Please try again.');
+    }
+  });
+
+  app.get('/api/account/overview', requireUser, async (req: AuthedRequest, res) => {
+    try {
+      const user = req.user!;
+      res.json({
+        usage: await getUsage(identityFor(req, user)),
+        storage: await storageSnapshot(user.id, user.plan || 'free'),
+      });
+    } catch (err) {
+      sendError(res, err, 'Could not load your account.');
+    }
+  });
+
+  app.get('/api/account/export', requireUser, async (req: AuthedRequest, res) => {
+    try {
+      res.setHeader('Content-Disposition', 'attachment; filename="stori-account-export.json"');
+      res.json(await exportAccount(req.user!));
+    } catch (err) {
+      sendError(res, err, 'Could not export your data.');
+    }
+  });
+
+  app.delete('/api/account', requireUser, async (req: AuthedRequest, res) => {
+    if (String(req.body?.confirmEmail || '').trim().toLowerCase() !== req.user!.email.toLowerCase()) {
+      return void res.status(400).json({ error: 'Type your account email exactly to confirm.' });
+    }
+    try {
+      await deleteAccount(req.user!);
+      setRefreshCookie(res, null);
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err, 'Could not delete the account. Nothing was lost; please try again.');
+    }
+  });
+
+  app.get('/api/admin/overview', requireUser, async (req: AuthedRequest, res) => {
+    if (!req.user!.isAdmin) return void res.status(404).json({ error: 'Not found.' });
+    try {
+      res.json(await adminOverview());
+    } catch (err) {
+      sendError(res, err, 'Could not load the owner dashboard.');
+    }
+  });
+
+  // ------------------------------------------------------------------ skills
+  app.get('/api/skills', (_req, res) => {
+    res.json({ skills: listSkills().map(({ instructions: _hidden, ...s }) => s) });
   });
 
   // ------------------------------------------------------------------ resources

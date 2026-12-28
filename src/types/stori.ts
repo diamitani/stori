@@ -234,6 +234,8 @@ export interface ActivityEntry {
 export type PlanTier = 'free' | 'pro' | 'studio';
 
 export interface UserAccount {
+  /** True only for addresses listed in the ADMIN_EMAILS env var. */
+  isAdmin?: boolean;
   id: string;
   name: string;
   email: string;

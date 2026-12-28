@@ -45,6 +45,42 @@ export function authMode(): 'supabase' | 'local' {
   return isSupabaseAuthConfigured() ? 'supabase' : 'local';
 }
 
+/**
+ * Without a database, accounts live in server memory. That is fine on your laptop, but on a
+ * hosted server they vanish on restart, so sign-up stays closed there until Supabase is set.
+ */
+export function accountsAvailable(): boolean {
+  return isSupabaseAuthConfigured() || !process.env.VERCEL;
+}
+
+function isAdminEmail(email: string) {
+  return (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email.toLowerCase());
+}
+
+export async function deleteAccountRecord(userId: string): Promise<void> {
+  verifiedTokenCache.clear();
+  const admin = getSupabaseAdmin();
+  if (admin && isSupabaseAuthConfigured()) {
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) throw new Error('Could not delete the account.');
+    return;
+  }
+  const stored = localById.get(userId);
+  if (stored) localByEmail.delete(stored.email);
+  localById.delete(userId);
+  for (const [token, entry] of localRefreshTokens) {
+    if (entry.userId === userId) localRefreshTokens.delete(token);
+  }
+}
+
+export function listLocalUsers(): UserAccount[] {
+  return [...localById.values()].map(publicLocal);
+}
+
 // ---------------------------------------------------------------------------
 // Supabase implementation
 // ---------------------------------------------------------------------------
@@ -62,11 +98,15 @@ async function loadOrCreateProfile(authUser: {
   id: string;
   email?: string;
   created_at?: string;
+  email_confirmed_at?: string;
   user_metadata?: Record<string, unknown>;
 }): Promise<UserAccount> {
   const admin = getSupabaseAdmin();
   const meta = authUser.user_metadata || {};
+  // Admin needs a confirmed address, so nobody can claim it by typing it into the sign-up form.
+  const isAdmin = Boolean(authUser.email_confirmed_at) && isAdminEmail(authUser.email || '');
   const fallback: UserAccount = {
+    isAdmin,
     id: authUser.id,
     name: String(meta.name || authUser.email?.split('@')[0] || 'Writer'),
     email: authUser.email || '',
@@ -84,6 +124,7 @@ async function loadOrCreateProfile(authUser: {
 
   if (data) {
     return {
+      isAdmin,
       id: data.id,
       name: data.name,
       email: data.email,
@@ -170,7 +211,15 @@ function verifyLocalAccessToken(token: string): UserAccount | null {
 }
 
 function publicLocal(u: LocalUser): UserAccount {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, plan: u.plan, createdAt: u.createdAt };
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    plan: u.plan,
+    createdAt: u.createdAt,
+    isAdmin: !process.env.VERCEL && isAdminEmail(u.email),
+  };
 }
 
 // ---------------------------------------------------------------------------

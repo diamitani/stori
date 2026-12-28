@@ -5,3 +5,6 @@
 ## Start here
 
 - [Stori home](https://stori-inky.vercel.app/)
+- [Resources](https://stori-inky.vercel.app/resources)
+- [Terms](https://stori-inky.vercel.app/terms)
+- [Privacy](https://stori-inky.vercel.app/privacy)

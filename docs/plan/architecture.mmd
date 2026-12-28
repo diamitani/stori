@@ -1,0 +1,28 @@
+flowchart LR
+  subgraph Browser
+    L[Landing + pricing] --> S[Studio rooms]
+    S --> D[Writer dashboard]
+    S --> O[Owner dashboard]
+  end
+  subgraph Vercel["Vercel Function (Express)"]
+    API[API: auth, quotas, billing]
+    AG[Showrunner agent]
+    SP[Specialists agents/]
+    SK[Skills skills/]
+    LIB[Library knowledge/]
+  end
+  S --> API
+  D --> API
+  O --> API
+  API --> AG
+  AG --> SP
+  AG --> SK
+  AG --> LIB
+  AG --> GW[Vercel AI Gateway]
+  SP --> GW
+  AG -.-> SB[Agent37 sandbox]
+  API --> DB[(Supabase: auth, Postgres, storage)]
+  API --> ST[Stripe]
+  ST -- webhook: plan changed --> API
+  AG -- proposal --> S
+  S -- writer approves --> API
